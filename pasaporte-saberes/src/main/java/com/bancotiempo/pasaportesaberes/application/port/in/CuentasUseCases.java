@@ -12,6 +12,8 @@ public interface CuentasUseCases {
 
     Perfil obtenerMiPerfil(Long usuarioId);
 
+    Perfil actualizarMiPerfil(Long usuarioId, ActualizarPerfil solicitud);
+
     record RegistroUsuario(
             String nombre,
             String correo,
@@ -22,6 +24,9 @@ public interface CuentasUseCases {
             Short estrato,
             OffsetDateTime aceptaHabeasDataEn
     ) {
+    }
+
+    record ActualizarPerfil(String nombre, Persona.Zona zona, Short estrato) {
     }
 
     record CredencialesInicioSesion(String correo, String contrasena) {

@@ -9,6 +9,7 @@ import {
   Plus,
   ShieldCheck,
   Sparkles,
+  UserRound,
   WalletCards,
 } from 'lucide-react'
 import { useAuth } from '../../auth/useAuth'
@@ -31,6 +32,7 @@ import {
   VistaPublicarOferta,
 } from './DomainViews'
 import { VistaAdministracion, VistaPasaporte } from './PassportViews'
+import { VistaPerfil } from '../profile/ProfileView'
 import {
   Alerta,
   EstadoVacio,
@@ -63,7 +65,7 @@ function formatoHoras(horas: number): string {
 export function LearningDashboard() {
   const { perfil, cerrarSesion } = useAuth()
   const toast = useToast()
-  const [vistaActiva, setVistaActiva] = useState<VistaDominio>('inicio')
+  const [vistaActiva, setVistaActiva] = useState<VistaDominio | 'perfil'>('inicio')
   const [busqueda, setBusqueda] = useState('')
   const [ofertas, setOfertas] = useState<Oferta[]>([])
   const [pagina, setPagina] = useState(0)
@@ -300,13 +302,29 @@ export function LearningDashboard() {
             </NavBoton>
           )}
         </nav>
-        <div className="sidebar-perfil">
-          <span className="avatar" aria-hidden="true">{iniciales(perfil.nombre)}</span>
-          <span className="sidebar-perfil-copia">
-            <strong>{perfil.nombre}</strong>
-            <small>{perfil.correo}</small>
-          </span>
-        </div>
+        {perfil.tipoCuenta === 'PERSONA' ? (
+          <button
+            className="sidebar-perfil sidebar-perfil-boton"
+            type="button"
+            aria-label={`Abrir perfil de ${perfil.nombre}`}
+            aria-current={vistaActiva === 'perfil' ? 'page' : undefined}
+            onClick={() => setVistaActiva('perfil')}
+          >
+            <span className="avatar" aria-hidden="true">{iniciales(perfil.nombre)}</span>
+            <span className="sidebar-perfil-copia">
+              <strong>{perfil.nombre}</strong>
+              <small>{perfil.correo}</small>
+            </span>
+          </button>
+        ) : (
+          <div className="sidebar-perfil">
+            <span className="avatar" aria-hidden="true">{iniciales(perfil.nombre)}</span>
+            <span className="sidebar-perfil-copia">
+              <strong>{perfil.nombre}</strong>
+              <small>{perfil.correo}</small>
+            </span>
+          </div>
+        )}
       </aside>
 
       {/* Contenido */}
@@ -315,12 +333,27 @@ export function LearningDashboard() {
           <div className="topbar-breadcrumb">
             Pasaporte <span>/</span> {ETIQUETAS_VISTA[vistaActiva]}
           </div>
-          <button className="btn btn-fantasma btn-sm" type="button" onClick={cerrarSesion}>
-            Cerrar sesión
-          </button>
+          <div className="topbar-app-acciones">
+            {perfil.tipoCuenta === 'PERSONA' && (
+              <button
+                className="btn btn-fantasma btn-sm perfil-movil"
+                type="button"
+                aria-label="Abrir mi perfil"
+                onClick={() => setVistaActiva('perfil')}
+              >
+                <UserRound size={16} aria-hidden="true" />
+              </button>
+            )}
+            <button className="btn btn-fantasma btn-sm" type="button" onClick={cerrarSesion}>
+              Cerrar sesión
+            </button>
+          </div>
         </header>
 
         <main className="main-app" id="inicio">
+          {vistaActiva === 'perfil' && (
+            <VistaPerfil onVolver={() => setVistaActiva('inicio')} />
+          )}
           {vistaActiva === 'billetera' && <VistaBilletera />}
           {vistaActiva === 'sesiones' && <VistaSesiones />}
           {vistaActiva === 'pasaporte' && <VistaPasaporte />}
@@ -497,7 +530,7 @@ export function LearningDashboard() {
   )
 }
 
-const ETIQUETAS_VISTA: Record<VistaDominio, string> = {
+const ETIQUETAS_VISTA: Record<VistaDominio | 'perfil', string> = {
   inicio: 'Inicio',
   explorar: 'Explorar',
   recomendado: 'Para ti',
@@ -506,6 +539,7 @@ const ETIQUETAS_VISTA: Record<VistaDominio, string> = {
   pasaporte: 'Pasaporte',
   publicar: 'Publicar',
   administracion: 'Administración',
+  perfil: 'Mi perfil',
 }
 
 function NavBoton({

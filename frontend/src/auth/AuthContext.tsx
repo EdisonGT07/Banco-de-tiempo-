@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ApiError } from '../services/api'
 import {
+  actualizarMiPerfil as actualizarMiPerfilApi,
   iniciarSesion as iniciarSesionApi,
   obtenerMiPerfil,
   registrarCuenta as registrarCuentaApi,
 } from '../services/cuentas'
-import type { PerfilCuenta, RegistroCuenta } from '../services/cuentas'
+import type { ActualizarPerfil, PerfilCuenta, RegistroCuenta } from '../services/cuentas'
 import { clearAccessToken, getAccessToken, saveAccessToken } from '../services/session'
 import { AuthContext } from './auth-context'
 
@@ -77,6 +78,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await iniciarSesion(datos.correo, datos.contrasena)
   }
 
+  async function actualizarPerfil(datos: ActualizarPerfil) {
+    const perfilActualizado = await actualizarMiPerfilApi(datos)
+    setPerfil(perfilActualizado)
+  }
+
   function cerrarSesion() {
     clearAccessToken()
     setPerfil(null)
@@ -91,6 +97,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         errorRestauracion,
         iniciarSesion,
         registrarCuenta,
+        actualizarPerfil,
         cerrarSesion,
       }}
     >

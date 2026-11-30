@@ -10,6 +10,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Past;
+import jakarta.validation.constraints.Size;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -17,6 +18,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -70,6 +72,29 @@ public class CuentasRestController {
     @SecurityRequirement(name = "bearerAuth")
     public CuentasUseCases.Perfil miPerfil(@AuthenticationPrincipal Jwt jwt) {
         return cuentas.obtenerMiPerfil(IdentidadAutenticada.usuarioId(jwt));
+    }
+
+    @PutMapping("/me")
+    @SecurityRequirement(name = "bearerAuth")
+    public CuentasUseCases.Perfil actualizarMiPerfil(
+            @AuthenticationPrincipal Jwt jwt,
+            @Valid @RequestBody ActualizarPerfilRequest request
+    ) {
+        return cuentas.actualizarMiPerfil(
+                IdentidadAutenticada.usuarioId(jwt),
+                new CuentasUseCases.ActualizarPerfil(
+                        request.nombre(),
+                        request.zona(),
+                        request.estrato()
+                )
+        );
+    }
+
+    public record ActualizarPerfilRequest(
+            @NotBlank @Size(max = 120) String nombre,
+            Persona.Zona zona,
+            @Min(1) @Max(6) Short estrato
+    ) {
     }
 
     public record RegistroRequest(

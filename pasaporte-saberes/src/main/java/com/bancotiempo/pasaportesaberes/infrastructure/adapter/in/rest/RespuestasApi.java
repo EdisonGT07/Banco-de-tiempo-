@@ -58,6 +58,19 @@ public final class RespuestasApi {
         );
     }
 
+    static HistorialSesionResponse historialSesion(
+            SesionesUseCases.HistorialSesion historial
+    ) {
+        return new HistorialSesionResponse(
+                historial.sesionId(),
+                historial.habilidad(),
+                historial.nombreParticipante(),
+                historial.rol(),
+                historial.duracionHoras(),
+                historial.iniciaEn()
+        );
+    }
+
     static SolicitudAprendizajeResponse solicitudAprendizaje(QuererAprender solicitud) {
         return new SolicitudAprendizajeResponse(
                 solicitud.id().personaId(),
@@ -222,6 +235,16 @@ public final class RespuestasApi {
             Sesion.Inasistente inasistente,
             long version,
             OffsetDateTime creadaEn
+    ) {
+    }
+
+    public record HistorialSesionResponse(
+            Long sesionId,
+            String habilidad,
+            String nombreParticipante,
+            SesionesUseCases.RolParticipacion rol,
+            BigDecimal duracionHoras,
+            OffsetDateTime iniciaEn
     ) {
     }
 

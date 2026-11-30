@@ -149,6 +149,31 @@ public final class CuentasService implements CuentasUseCases {
         return perfil(usuario);
     }
 
+    @Override
+    public Perfil actualizarMiPerfil(Long usuarioId, ActualizarPerfil solicitud) {
+        if (usuarioId == null || solicitud == null || solicitud.nombre() == null
+                || solicitud.nombre().isBlank()) {
+            throw error(ErrorAplicacionException.Codigo.VALIDACION,
+                    "El nombre es obligatorio");
+        }
+        return unidadDeTrabajo.ejecutar(() -> {
+            Usuario usuario = usuarios.buscarPorId(usuarioId)
+                    .orElseThrow(() -> error(
+                            ErrorAplicacionException.Codigo.NO_ENCONTRADO,
+                            "No se encontró el usuario"));
+            if (!(usuario instanceof Persona persona)) {
+                throw error(ErrorAplicacionException.Codigo.NO_AUTORIZADO,
+                        "Solo las cuentas de persona pueden actualizar este perfil");
+            }
+
+            persona.setNombre(solicitud.nombre().trim());
+            persona.setZona(solicitud.zona());
+            persona.setEstrato(solicitud.estrato());
+            persona.validarDatosObligatorios();
+            return perfil(usuarios.guardarPersona(persona));
+        });
+    }
+
     private static void validarRegistro(RegistroUsuario solicitud) {
         if (solicitud == null || solicitud.nombre() == null
                 || solicitud.correo() == null || solicitud.contrasena() == null

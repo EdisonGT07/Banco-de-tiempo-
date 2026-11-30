@@ -8,6 +8,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -19,6 +20,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1/sesiones")
@@ -28,6 +30,15 @@ public class SesionesRestController {
 
     public SesionesRestController(SesionesUseCases sesiones) {
         this.sesiones = sesiones;
+    }
+
+    @GetMapping("/me/historial")
+    public List<RespuestasApi.HistorialSesionResponse> historial(
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        return sesiones.consultarHistorial(IdentidadAutenticada.usuarioId(jwt)).stream()
+                .map(RespuestasApi::historialSesion)
+                .toList();
     }
 
     @PostMapping("/{sesionId}/inscripcion")

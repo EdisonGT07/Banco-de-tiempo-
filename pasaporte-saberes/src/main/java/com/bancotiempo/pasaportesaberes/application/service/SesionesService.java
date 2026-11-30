@@ -31,6 +31,7 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -91,6 +92,34 @@ public final class SesionesService implements SesionesUseCases {
             throw new IllegalArgumentException("La vigencia del handshake debe ser positiva");
         }
         this.vigenciaHandshake = vigenciaHandshake;
+    }
+
+    @Override
+    public List<HistorialSesion> consultarHistorial(Long personaId) {
+        if (personaId == null) {
+            throw error(ErrorAplicacionException.Codigo.VALIDACION,
+                    "La persona es obligatoria");
+        }
+        buscarPersona(personaId);
+        return sesiones.listarPorPersona(personaId).stream()
+                .filter(sesion -> sesion.estado() == Sesion.EstadoSesion.COMPLETADA)
+                .sorted(Comparator.comparing(Sesion::iniciaEn).reversed())
+                .map(sesion -> {
+                    boolean esAprendiz = Objects.equals(
+                            sesion.aprendiz().getId(), personaId);
+                    Persona participante = esAprendiz
+                            ? sesion.oferta().tutor()
+                            : sesion.aprendiz();
+                    return new HistorialSesion(
+                            sesion.id(),
+                            sesion.oferta().habilidad().nombre(),
+                            participante.getNombre(),
+                            esAprendiz ? RolParticipacion.APRENDIZ : RolParticipacion.TUTOR,
+                            sesion.oferta().duracionHoras(),
+                            sesion.iniciaEn()
+                    );
+                })
+                .toList();
     }
 
     @Override

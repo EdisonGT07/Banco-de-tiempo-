@@ -1,0 +1,14 @@
+{
+    "configurations": [
+        {
+            "type": "java",
+            "name": "Spring Boot-PasaporteSaberesApplication<pasaporte-saberes>",
+            "request": "launch",
+            "cwd": "${workspaceFolder}",
+            "mainClass": "com.bancotiempo.pasaportesaberes.PasaporteSaberesApplication",
+            "projectName": "pasaporte-saberes",
+            "args": "",
+            "envFile": "${workspaceFolder}/.env"
+        }
+    ]
+}

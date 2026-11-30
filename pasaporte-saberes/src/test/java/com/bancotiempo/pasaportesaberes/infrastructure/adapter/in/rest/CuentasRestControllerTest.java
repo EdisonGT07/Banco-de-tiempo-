@@ -18,6 +18,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -60,6 +61,50 @@ class CuentasRestControllerTest {
         mockMvc.perform(get("/api/v1/cuentas/me"))
                 .andExpect(status().isUnauthorized());
         verifyNoInteractions(cuentas);
+    }
+
+    @Test
+    void actualizaElPerfilDelSujetoAutenticado() throws Exception {
+        when(cuentas.actualizarMiPerfil(
+                42L,
+                new CuentasUseCases.ActualizarPerfil(
+                        "Ada Lovelace",
+                        com.bancotiempo.pasaportesaberes.domain.model.Persona.Zona.RURAL,
+                        (short) 3
+                )
+        )).thenReturn(new CuentasUseCases.Perfil(
+                42L,
+                "Ada Lovelace",
+                "ada@example.com",
+                LocalDate.of(1990, 1, 1),
+                com.bancotiempo.pasaportesaberes.domain.model.Persona.Zona.RURAL,
+                (short) 3,
+                com.bancotiempo.pasaportesaberes.domain.model.Persona.Estado.ACTIVO
+        ));
+
+        mockMvc.perform(put("/api/v1/cuentas/me")
+                        .with(jwt().jwt(token -> token.subject("42")))
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "nombre": "Ada Lovelace",
+                                  "zona": "RURAL",
+                                  "estrato": 3
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nombre").value("Ada Lovelace"))
+                .andExpect(jsonPath("$.zona").value("RURAL"))
+                .andExpect(jsonPath("$.estrato").value(3));
+
+        verify(cuentas).actualizarMiPerfil(
+                42L,
+                new CuentasUseCases.ActualizarPerfil(
+                        "Ada Lovelace",
+                        com.bancotiempo.pasaportesaberes.domain.model.Persona.Zona.RURAL,
+                        (short) 3
+                )
+        );
     }
 
     @Test

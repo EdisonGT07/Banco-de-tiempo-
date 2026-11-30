@@ -15,6 +15,15 @@ export interface Sesion {
   creadaEn: string
 }
 
+export interface HistorialSesion {
+  sesionId: number
+  habilidad: string
+  nombreParticipante: string
+  rol: 'APRENDIZ' | 'TUTOR'
+  duracionHoras: number
+  iniciaEn: string
+}
+
 export interface Handshake {
   evidenciaId: number
   expiraEn: string
@@ -30,6 +39,10 @@ export interface Reporte {
   motivo: string
   estado: string
   creadoEn: string
+}
+
+export function consultarHistorial(): Promise<HistorialSesion[]> {
+  return apiRequest<HistorialSesion[]>('/sesiones/me/historial')
 }
 
 export function inscribirseSesion(sesionId: number): Promise<Sesion> {

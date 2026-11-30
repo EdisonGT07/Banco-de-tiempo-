@@ -28,6 +28,12 @@ export interface RegistroCuenta {
   aceptaHabeasData: true
 }
 
+export interface ActualizarPerfil {
+  nombre: string
+  zona: Zona | null
+  estrato: number | null
+}
+
 interface SesionAutenticada {
   token: string
   perfil: PerfilCuenta
@@ -51,4 +57,11 @@ export function iniciarSesion(correo: string, contrasena: string): Promise<Sesio
 
 export function obtenerMiPerfil(): Promise<PerfilCuenta> {
   return apiRequest<PerfilCuenta>('/cuentas/me')
+}
+
+export function actualizarMiPerfil(datos: ActualizarPerfil): Promise<PerfilCuenta> {
+  return apiRequest<PerfilCuenta>('/cuentas/me', {
+    method: 'PUT',
+    body: JSON.stringify(datos),
+  })
 }

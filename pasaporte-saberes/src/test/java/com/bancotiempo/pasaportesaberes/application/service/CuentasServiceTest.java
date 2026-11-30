@@ -12,11 +12,13 @@ import com.bancotiempo.pasaportesaberes.application.port.out.RepositorioUsuario;
 import com.bancotiempo.pasaportesaberes.application.port.out.UnidadDeTrabajo;
 import com.bancotiempo.pasaportesaberes.domain.model.Administrador;
 import com.bancotiempo.pasaportesaberes.domain.model.EntidadAliada;
+import com.bancotiempo.pasaportesaberes.domain.model.Persona;
 import com.bancotiempo.pasaportesaberes.domain.model.Usuario;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -122,6 +124,47 @@ class CuentasServiceTest {
     }
 
     @Test
+    void actualizaNombreZonaYEstratoDeUnaPersona() {
+        Persona persona = persona();
+        when(usuarios.buscarPorId(42L)).thenReturn(Optional.of(persona));
+        when(usuarios.guardarPersona(persona)).thenReturn(persona);
+
+        CuentasUseCases.Perfil actualizada = servicio.actualizarMiPerfil(
+                42L,
+                new CuentasUseCases.ActualizarPerfil(
+                        " Ada Lovelace ",
+                        Persona.Zona.RURAL,
+                        (short) 3
+                )
+        );
+
+        assertThat(actualizada.nombre()).isEqualTo("Ada Lovelace");
+        assertThat(actualizada.zona()).isEqualTo(Persona.Zona.RURAL);
+        assertThat(actualizada.estrato()).isEqualTo((short) 3);
+    }
+
+    @Test
+    void noPermiteActualizarElPerfilDeUnaEntidadComoPersona() {
+        EntidadAliada entidad = new EntidadAliada(
+                17L,
+                "Fundación",
+                "fundacion@example.com",
+                "hash",
+                OffsetDateTime.parse("2026-01-01T00:00:00Z"),
+                "EDUCATIVA",
+                "INST-17"
+        );
+        when(usuarios.buscarPorId(17L)).thenReturn(Optional.of(entidad));
+
+        assertThatThrownBy(() -> servicio.actualizarMiPerfil(
+                17L,
+                new CuentasUseCases.ActualizarPerfil("Fundación", null, null)
+        ))
+                .isInstanceOf(ErrorAplicacionException.class)
+                .hasMessage("Solo las cuentas de persona pueden actualizar este perfil");
+    }
+
+    @Test
     void conservaMensajeGenericoParaCredencialesIncorrectas() {
         when(usuarios.buscarPorCorreo("admin@example.com"))
                 .thenReturn(Optional.empty());
@@ -140,5 +183,20 @@ class CuentasServiceTest {
         when(usuarios.buscarPorCorreo(usuario.getCorreo())).thenReturn(Optional.of(usuario));
         when(contrasenas.coincide("secreto", "hash")).thenReturn(true);
         when(tokens.generarTokenAcceso(usuario.getId())).thenReturn("jwt-" + usuario.getId());
+    }
+
+    private static Persona persona() {
+        Persona persona = new Persona();
+        persona.setId(42L);
+        persona.setNombre("Ada");
+        persona.setCorreo("ada@example.com");
+        persona.setContrasenaHash("hash");
+        persona.setHabeasDataEn(OffsetDateTime.parse("2026-01-01T00:00:00Z"));
+        persona.setDocHmac("a".repeat(64));
+        persona.registrarFechaNacimiento(
+                LocalDate.of(1990, 1, 1),
+                LocalDate.of(2026, 1, 1)
+        );
+        return persona;
     }
 }
