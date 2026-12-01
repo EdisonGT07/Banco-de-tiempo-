@@ -46,6 +46,7 @@ public final class SesionesService implements SesionesUseCases {
     private static final int UMBRAL_INASISTENCIAS = 3;
     private static final Duration VENTANA_INASISTENCIAS = Duration.ofDays(30);
     private static final Duration BLOQUEO_INASISTENCIAS = Duration.ofDays(7);
+    private static final Duration PLAZO_CONFIRMACION_FIN = Duration.ofHours(24);
 
     private final RepositorioUsuario usuarios;
     private final RepositorioOferta ofertas;
@@ -144,15 +145,88 @@ public final class SesionesService implements SesionesUseCases {
     }
 
     @Override
+    public List<SesionResumen> consultarSesionesDisponibles(Long personaId) {
+        validarPersonaId(personaId);
+        buscarPersona(personaId);
+        return sesiones.listarSesionesDisponibles(reloj.ahora(), personaId).stream()
+                .map(this::resumenSesion)
+                .toList();
+    }
+
+    @Override
+    public List<SesionResumen> consultarSesionesActivas(Long personaId) {
+        validarPersonaId(personaId);
+        buscarPersona(personaId);
+        return sesiones.listarSesionesActivas(personaId, reloj.ahora()).stream()
+                .map(this::resumenSesion)
+                .toList();
+    }
+
+    @Override
+    public int expirarConfirmacionesVencidas() {
+        OffsetDateTime limite = reloj.ahora().minus(PLAZO_CONFIRMACION_FIN);
+        List<Long> sesionesVencidas =
+                sesiones.listarPendientesConfirmacionVencidas(limite);
+        int expiradas = 0;
+        for (Long sesionId : sesionesVencidas) {
+            boolean procesada = unidadDeTrabajo.ejecutar(() -> {
+                Optional<Sesion> encontrada = sesiones.bloquearPorId(sesionId);
+                if (encontrada.isEmpty()) {
+                    return false;
+                }
+                Sesion actual = encontrada.get();
+                if (actual.estado() != Sesion.EstadoSesion.PENDIENTE_CONFIRMACION
+                        && actual.estado() != Sesion.EstadoSesion.EXPIRADA) {
+                    return false;
+                }
+                OffsetDateTime ahora = reloj.ahora();
+                Sesion expirada = actual.estado() == Sesion.EstadoSesion.EXPIRADA
+                        ? actual
+                        : actual.expirar(ahora, PLAZO_CONFIRMACION_FIN);
+                Sesion disputada = expirada.disputarPorExpiracion();
+                Sesion guardada = sesiones.guardar(disputada);
+                reportes.guardar(Reporte.porVencimiento(
+                        guardada,
+                        "Venció el plazo de 24 horas desde la primera confirmación. "
+                                + "Las horas quedan reservadas para revisión administrativa.",
+                        ahora
+                ));
+                return true;
+            });
+            if (procesada) {
+                expiradas++;
+            }
+        }
+        return expiradas;
+    }
+
+    @Override
     public Sesion inscribirseEnSesion(Long aprendizId, Long sesionId) {
         return unidadDeTrabajo.ejecutar(() -> {
             Sesion sesion = buscarSesion(sesionId);
-            Persona aprendiz = buscarPersona(aprendizId);
+            Map<Long, Persona> participantes = bloquearParticipantes(
+                    aprendizId,
+                    sesion.oferta().tutor().getId()
+            );
+            Persona aprendiz = participantes.get(aprendizId);
+            Persona tutor = participantes.get(sesion.oferta().tutor().getId());
             OffsetDateTime ahora = reloj.ahora();
             aprendiz.validarPuedeParticipar(ahora);
             if (!ahora.isBefore(sesion.iniciaEn())) {
                 throw conflicto("No se puede reservar una sesión que ya inició");
             }
+            ValidadorAgenda.validarSinCruce(
+                    sesiones.listarPorPersona(aprendizId),
+                    sesion.id(),
+                    sesion.iniciaEn(),
+                    sesion.oferta().duracionHoras()
+            );
+            ValidadorAgenda.validarSinCruce(
+                    sesiones.listarPorPersona(tutor.getId()),
+                    sesion.id(),
+                    sesion.iniciaEn(),
+                    sesion.oferta().duracionHoras()
+            );
             if (sesion.prioritaria()) {
                 Sesion original = sesiones.buscarPorId(sesion.sesionOrigenId())
                         .orElseThrow(() -> new IllegalStateException(
@@ -264,8 +338,14 @@ public final class SesionesService implements SesionesUseCases {
             if (sesion.estado() != Sesion.EstadoSesion.RESERVADA) {
                 throw conflicto("El handshake requiere una sesión RESERVADA");
             }
-            if (evidencias.buscarPorSesion(sesionId).isPresent()) {
-                throw conflicto("La sesión ya tiene una evidencia de handshake");
+            OffsetDateTime ahora = reloj.ahora();
+            Optional<Evidencia> anterior = evidencias.buscarPorSesion(sesionId);
+            if (anterior.isPresent()
+                    && (anterior.get().estaConsumida()
+                    || !anterior.get().estaExpiradaEn(ahora)
+                    && !anterior.get().estaBloqueadaPorIntentos())) {
+                throw conflicto(
+                        "Solo se puede renovar un handshake vencido o bloqueado por intentos");
             }
 
             String token = generadorToken.generarTokenSesion();
@@ -275,9 +355,8 @@ public final class SesionesService implements SesionesUseCases {
                 throw new IllegalStateException(
                         "El generador debe producir un token de 128 bits y un código de seis dígitos");
             }
-            OffsetDateTime ahora = reloj.ahora();
             Evidencia evidencia = new Evidencia(
-                    null,
+                    anterior.map(Evidencia::id).orElse(null),
                     sesion,
                     sha256(token),
                     sha256(codigo),
@@ -528,6 +607,11 @@ public final class SesionesService implements SesionesUseCases {
             Sesion sesion = buscarSesion(reporte.sesion().id());
             if (sesion.estado() != Sesion.EstadoSesion.DISPUTADA) {
                 throw conflicto("La sesión ya no está en disputa");
+            }
+            if (solicitud.resolucion() == Reporte.Resolucion.DESCARTAR_REANUDAR
+                    && sesion.estadoPrevioDisputa() == Sesion.EstadoSesion.EXPIRADA) {
+                throw conflicto(
+                        "Una sesión expirada debe cerrarse con una decisión administrativa");
             }
             OffsetDateTime ahora = reloj.ahora();
             Sesion resuelta;
@@ -872,6 +956,46 @@ public final class SesionesService implements SesionesUseCases {
     private Sesion buscarSesion(Long id) {
         return sesiones.bloquearPorId(id)
                 .orElseThrow(() -> noEncontrado("No se encontró la sesión"));
+    }
+
+    private SesionResumen resumenSesion(Sesion sesion) {
+        return new SesionResumen(
+                sesion.id(),
+                sesion.oferta().id(),
+                sesion.oferta().tutor().getId(),
+                sesion.oferta().tutor().getNombre(),
+                sesion.aprendiz() == null ? null : sesion.aprendiz().getId(),
+                sesion.aprendiz() == null ? null : sesion.aprendiz().getNombre(),
+                sesion.oferta().habilidad().nombre(),
+                sesion.oferta().duracionHoras(),
+                sesion.iniciaEn(),
+                sesion.lugarOEnlace(),
+                sesion.estado(),
+                sesion.prioritaria()
+        );
+    }
+
+    private Map<Long, Persona> bloquearParticipantes(Long aprendizId, Long tutorId) {
+        validarPersonaId(aprendizId);
+        validarPersonaId(tutorId);
+        Map<Long, Persona> porId = new HashMap<>();
+        List.of(aprendizId, tutorId).stream()
+                .distinct()
+                .sorted()
+                .forEach(id -> porId.put(
+                        id,
+                        usuarios.bloquearPersonaPorId(id)
+                                .orElseThrow(() -> noEncontrado(
+                                        "No se encontró la persona participante"))
+                ));
+        return porId;
+    }
+
+    private static void validarPersonaId(Long personaId) {
+        if (personaId == null || personaId <= 0) {
+            throw error(ErrorAplicacionException.Codigo.VALIDACION,
+                    "La persona es obligatoria");
+        }
     }
 
     private Map<Long, Billetera> bloquearBilleteras(List<Billetera> candidatas) {

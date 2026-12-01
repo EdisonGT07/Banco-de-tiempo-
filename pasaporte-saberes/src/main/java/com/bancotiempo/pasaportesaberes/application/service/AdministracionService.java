@@ -6,12 +6,14 @@ import com.bancotiempo.pasaportesaberes.application.port.in.SesionesUseCases;
 import com.bancotiempo.pasaportesaberes.application.port.out.ConsultasImpacto;
 import com.bancotiempo.pasaportesaberes.application.port.out.DesbloqueadorPersona;
 import com.bancotiempo.pasaportesaberes.application.port.out.RepositorioUsuario;
+import com.bancotiempo.pasaportesaberes.application.port.out.RepositorioReporte;
 import com.bancotiempo.pasaportesaberes.application.port.out.UnidadDeTrabajo;
 import com.bancotiempo.pasaportesaberes.domain.model.Administrador;
 import com.bancotiempo.pasaportesaberes.domain.model.Persona;
 import com.bancotiempo.pasaportesaberes.domain.model.Reporte;
 
 import java.util.Objects;
+import java.util.List;
 
 public final class AdministracionService implements AdministracionUseCases {
     private final RepositorioUsuario usuarios;
@@ -19,19 +21,22 @@ public final class AdministracionService implements AdministracionUseCases {
     private final DesbloqueadorPersona desbloqueador;
     private final UnidadDeTrabajo unidadDeTrabajo;
     private final SesionesUseCases sesiones;
+    private final RepositorioReporte reportes;
 
     public AdministracionService(
             RepositorioUsuario usuarios,
             ConsultasImpacto consultasImpacto,
             DesbloqueadorPersona desbloqueador,
             UnidadDeTrabajo unidadDeTrabajo,
-            SesionesUseCases sesiones
+            SesionesUseCases sesiones,
+            RepositorioReporte reportes
     ) {
         this.usuarios = Objects.requireNonNull(usuarios);
         this.consultasImpacto = Objects.requireNonNull(consultasImpacto);
         this.desbloqueador = Objects.requireNonNull(desbloqueador);
         this.unidadDeTrabajo = Objects.requireNonNull(unidadDeTrabajo);
         this.sesiones = Objects.requireNonNull(sesiones);
+        this.reportes = Objects.requireNonNull(reportes);
     }
 
     @Override
@@ -46,6 +51,16 @@ public final class AdministracionService implements AdministracionUseCases {
     @Override
     public Reporte revisarReporte(SesionesUseCases.RevisionReporte solicitud) {
         return sesiones.revisarReporte(solicitud);
+    }
+
+    @Override
+    public List<Reporte> listarReportesPendientes(Long administradorId) {
+        if (administradorId == null) {
+            throw error(ErrorAplicacionException.Codigo.VALIDACION,
+                    "El administrador es obligatorio");
+        }
+        buscarAdministrador(administradorId);
+        return reportes.listarPendientesParaAdmin(administradorId);
     }
 
     @Override

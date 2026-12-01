@@ -162,12 +162,23 @@ class SesionTest {
         Sesion pendiente = enCurso().confirmarFin(tutor, ahora);
         OffsetDateTime limite = ahora.plusHours(72);
 
-        assertThatThrownBy(() -> pendiente.expirar(limite, Duration.ofHours(72)))
+        assertThatThrownBy(() -> pendiente.expirar(
+                limite.minusNanos(1), Duration.ofHours(72)))
                 .isInstanceOf(SesionInvalidaException.class);
 
-        Sesion expirada = pendiente.expirar(limite.plusNanos(1), Duration.ofHours(72));
+        Sesion expirada = pendiente.expirar(limite, Duration.ofHours(72));
         assertThat(expirada.estado()).isEqualTo(Sesion.EstadoSesion.EXPIRADA);
         assertThat(expirada.finConfirmacionTutor()).isEqualTo(ahora);
+    }
+
+    @Test
+    void detectaCrucesDeAgendaPeroPermiteHorariosAdyacentes() {
+        Sesion programada = programada();
+
+        assertThat(programada.seSolapaCon(
+                ahora.plusHours(1).plusMinutes(30), BigDecimal.ONE)).isTrue();
+        assertThat(programada.seSolapaCon(
+                ahora.plusHours(2), BigDecimal.ONE)).isFalse();
     }
 
     @Test

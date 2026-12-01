@@ -9,8 +9,23 @@ export interface PanelImpacto {
   verificaciones: number
 }
 
+export interface ReportePendiente {
+  id: number
+  sesionId: number
+  autorId: number | null
+  motivo: string
+  estado: string
+  creadoEn: string
+  automatico: boolean
+  estadoPrevioDisputa: string | null
+}
+
 export function obtenerPanelImpacto(): Promise<PanelImpacto> {
   return apiRequest<PanelImpacto>('/admin/impacto')
+}
+
+export function consultarReportesPendientes(): Promise<ReportePendiente[]> {
+  return apiRequest<ReportePendiente[]>('/admin/reportes/pendientes')
 }
 
 export function desbloquearPersona(personaId: number): Promise<unknown> {

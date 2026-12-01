@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 @RestController
 @PreAuthorize("hasRole('ADMIN')")
@@ -53,6 +54,17 @@ public class AdministracionRestController {
                         request.motivo()
                 )
         ));
+    }
+
+    @GetMapping("/reportes/pendientes")
+    public List<RespuestasApi.ReporteResponse> reportesPendientes(
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        return administracion.listarReportesPendientes(
+                        IdentidadAutenticada.usuarioId(jwt))
+                .stream()
+                .map(RespuestasApi::reporte)
+                .toList();
     }
 
     @PostMapping("/personas/{personaId}/desbloqueo")

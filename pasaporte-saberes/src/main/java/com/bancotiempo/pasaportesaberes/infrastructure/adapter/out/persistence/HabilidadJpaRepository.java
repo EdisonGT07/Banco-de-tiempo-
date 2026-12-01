@@ -6,4 +6,6 @@ import java.util.List;
 
 public interface HabilidadJpaRepository extends JpaRepository<HabilidadJpaEntity, Long> {
     List<HabilidadJpaEntity> findAllByOrderByNombre();
+
+    boolean existsByNombreIgnoreCase(String nombre);
 }

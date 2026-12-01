@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { consultarBilletera, retirarDelFondo } from '../../services/horas'
 import type { Billetera } from '../../services/horas'
@@ -7,12 +7,19 @@ import {
   confirmarFin,
   confirmarHandshake,
   consultarDisponibilidadPrioritaria,
+  consultarHistorial,
+  consultarSesionesActivas,
+  consultarSesionesDisponibles,
   iniciarHandshake,
   inscribirseSesion,
   reportarInasistencia,
   reportarProblema,
 } from '../../services/sesiones'
-import type { Sesion, SesionPrioritaria } from '../../services/sesiones'
+import type {
+  HistorialSesion,
+  SesionPrioritaria,
+  SesionResumen,
+} from '../../services/sesiones'
 import {
   crearHabilidad,
   listarHabilidades,
@@ -357,6 +364,7 @@ export function VistaBilletera() {
    ============================================================ */
 export function VistaSesiones() {
   const [sesionId, setSesionId] = useState('')
+  const [sesionCalificarId, setSesionCalificarId] = useState('')
   const [inasistente, setInasistente] = useState<'TUTOR' | 'APRENDIZ'>('APRENDIZ')
   const [calificacion, setCalificacion] = useState('5')
   const [comentario, setComentario] = useState('')
@@ -367,9 +375,12 @@ export function VistaSesiones() {
   const [motivo, setMotivo] = useState('')
   const [foto, setFoto] = useState<File | undefined>()
   const [consienteEvidencia, setConsienteEvidencia] = useState(false)
-  const [sesion, setSesion] = useState<Sesion | null>(null)
   const [disponibilidadPrioritaria, setDisponibilidadPrioritaria] =
     useState<SesionPrioritaria[]>([])
+  const [sesionesDisponibles, setSesionesDisponibles] = useState<SesionResumen[]>([])
+  const [sesionesActivas, setSesionesActivas] = useState<SesionResumen[]>([])
+  const [historialSesiones, setHistorialSesiones] = useState<HistorialSesion[]>([])
+  const [cargandoSesiones, setCargandoSesiones] = useState(true)
   const [cargandoPrioritarias, setCargandoPrioritarias] = useState(true)
   const [handshakeInfo, setHandshakeInfo] = useState<{ expiraEn: string; codigoCorto: string } | null>(null)
   const [procesando, setProcesando] = useState(false)
@@ -377,6 +388,58 @@ export function VistaSesiones() {
   const [error, setError] = useState<string | null>(null)
 
   const idSesion = Number(sesionId)
+  const sesionSeleccionada = sesionesActivas.find(
+    (sesionActiva) => sesionActiva.sesionId === idSesion,
+  )
+  const historialParaCalificar = historialSesiones.filter((item) => !item.parcial)
+
+  const consultarDatosSesiones = useCallback(
+    () => Promise.all([
+      consultarSesionesDisponibles(),
+      consultarSesionesActivas(),
+      consultarHistorial(),
+    ]),
+    [],
+  )
+
+  const actualizarSesiones = useCallback((
+    disponibles: SesionResumen[],
+    activas: SesionResumen[],
+    historial: HistorialSesion[],
+  ) => {
+    setSesionesDisponibles(disponibles)
+    setSesionesActivas(activas)
+    setHistorialSesiones(historial)
+    setSesionId((actual) =>
+      activas.some((item) => String(item.sesionId) === actual)
+        ? actual
+        : activas[0]
+          ? String(activas[0].sesionId)
+          : '',
+    )
+    setSesionCalificarId((actual) =>
+      historial.some((item) => String(item.sesionId) === actual && !item.parcial)
+        ? actual
+        : historial.find((item) => !item.parcial)
+          ? String(historial.find((item) => !item.parcial)?.sesionId)
+          : '',
+    )
+  }, [])
+
+  const cargarSesiones = useCallback(async () => {
+    try {
+      const [disponibles, activas, historial] = await consultarDatosSesiones()
+      actualizarSesiones(disponibles, activas, historial)
+    } catch (problema) {
+      setError(
+        problema instanceof Error
+          ? problema.message
+          : 'No se pudieron cargar las sesiones.',
+      )
+    } finally {
+      setCargandoSesiones(false)
+    }
+  }, [consultarDatosSesiones, actualizarSesiones])
 
   async function cargarDisponibilidadPrioritaria() {
     try {
@@ -392,6 +455,25 @@ export function VistaSesiones() {
       setCargandoPrioritarias(false)
     }
   }
+
+  useEffect(() => {
+    let vigente = true
+    void consultarDatosSesiones()
+      .then(([disponibles, activas, historial]) => {
+        if (vigente) actualizarSesiones(disponibles, activas, historial)
+      })
+      .catch((problema: unknown) => {
+        if (vigente) setError(
+          problema instanceof Error
+            ? problema.message
+            : 'No se pudieron cargar las sesiones.',
+        )
+      })
+      .finally(() => {
+        if (vigente) setCargandoSesiones(false)
+      })
+    return () => { vigente = false }
+  }, [consultarDatosSesiones, actualizarSesiones])
 
   useEffect(() => {
     let vigente = true
@@ -412,20 +494,35 @@ export function VistaSesiones() {
     return () => { vigente = false }
   }, [])
 
-  async function ejecutar(accion: () => Promise<unknown>, textoExito: string) {
+  async function ejecutar(
+    accion: () => Promise<unknown>,
+    textoExito: string,
+  ): Promise<boolean> {
     setError(null)
     setExito(null)
     setProcesando(true)
     try {
-      const resultado = await accion()
-      if (resultado && typeof resultado === 'object' && 'id' in resultado) {
-        setSesion(resultado as Sesion)
-      }
+      await accion()
       setExito(textoExito)
+      return true
     } catch (problema) {
       setError(problema instanceof Error ? problema.message : 'No se pudo completar la acción.')
+      return false
     } finally {
       setProcesando(false)
+    }
+  }
+
+  async function ejecutarYRecargar(
+    accion: () => Promise<unknown>,
+    textoExito: string,
+  ) {
+    if (await ejecutar(accion, textoExito)) {
+      setHandshakeInfo(null)
+      setToken('')
+      setCodigoCorto('')
+      setCargandoSesiones(true)
+      await cargarSesiones()
     }
   }
 
@@ -451,7 +548,7 @@ export function VistaSesiones() {
   async function confirmar(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const credencial = metodoHandshake === 'TOKEN' ? token : codigoCorto
-    await ejecutar(
+    await ejecutarYRecargar(
       () => confirmarHandshake(
         idSesion,
         metodoHandshake === 'TOKEN'
@@ -464,15 +561,21 @@ export function VistaSesiones() {
 
   async function registrarInasistencia(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    await ejecutar(
+    await ejecutarYRecargar(
       () => reportarInasistencia(idSesion, inasistente),
       'Inasistencia registrada; las horas reservadas fueron devueltas.',
     )
   }
 
+  async function tomarSesionDisponible(sesionDisponible: SesionResumen) {
+    await ejecutarYRecargar(
+      () => inscribirseSesion(sesionDisponible.sesionId),
+      'Te inscribiste en la sesión.',
+    )
+  }
+
   async function tomarEspacioPrioritario(espacio: SesionPrioritaria) {
-    setSesionId(String(espacio.id))
-    await ejecutar(
+    await ejecutarYRecargar(
       () => inscribirseSesion(espacio.id),
       'Te inscribiste en el espacio prioritario.',
     )
@@ -491,6 +594,39 @@ export function VistaSesiones() {
       <div className="sesiones-layout">
         {/* Columna izquierda: acciones directas */}
         <div style={{ display: 'grid', gap: 'var(--esp-5)' }}>
+
+          <section className="panel" aria-labelledby="sesiones-disponibles-titulo">
+            <h3 id="sesiones-disponibles-titulo">Sesiones disponibles</h3>
+            <p>Selecciona una sesión próxima para reservarla.</p>
+            {cargandoSesiones ? (
+              <p role="status">Cargando sesiones…</p>
+            ) : sesionesDisponibles.length === 0 ? (
+              <p>No hay sesiones disponibles en este momento.</p>
+            ) : (
+              <ul style={{ display: 'grid', gap: 'var(--esp-3)', paddingLeft: '1.25rem' }}>
+                {sesionesDisponibles.map((disponible) => (
+                  <li key={disponible.sesionId}>
+                    <article>
+                      <strong>{disponible.habilidad}</strong>
+                      <p>
+                        Tutor: {disponible.nombreTutor} · {disponible.duracionHoras} horas ·{' '}
+                        {new Date(disponible.iniciaEn).toLocaleString('es-CO')}
+                      </p>
+                      {disponible.lugarOEnlace && <p>{disponible.lugarOEnlace}</p>}
+                      <button
+                        className="btn btn-primario"
+                        type="button"
+                        disabled={procesando}
+                        onClick={() => void tomarSesionDisponible(disponible)}
+                      >
+                        Reservar sesión
+                      </button>
+                    </article>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
 
           <section className="panel" aria-labelledby="disponibilidad-prioritaria-titulo">
             <h3 id="disponibilidad-prioritaria-titulo">Disponibilidad prioritaria</h3>
@@ -536,53 +672,63 @@ export function VistaSesiones() {
             onSubmit={registrarInasistencia}
           >
             <h3 id="gestionar-sesion-titulo">Gestionar sesión</h3>
-            <p>Introduce el ID de la sesión para realizar acciones sobre ella.</p>
+            <p>Elige una de tus sesiones para ver las acciones disponibles.</p>
             <div className="campo sesion-id-campo">
               <label className="campo-etiqueta" htmlFor="sesion-id">
-                Identificador de sesión
+                Mis sesiones activas
               </label>
-              <input
+              <select
                 id="sesion-id"
                 name="sesionId"
-                type="number"
-                min="1"
-                required
                 value={sesionId}
-                onChange={(e) => setSesionId(e.target.value)}
-                placeholder="Ej. 12"
-                inputMode="numeric"
-              />
+                onChange={(event) => {
+                  setSesionId(event.target.value)
+                  setHandshakeInfo(null)
+                  setToken('')
+                  setCodigoCorto('')
+                }}
+                required
+              >
+                <option value="">Selecciona una sesión…</option>
+                {sesionesActivas.map((activa) => (
+                  <option key={activa.sesionId} value={activa.sesionId}>
+                    #{activa.sesionId} · {activa.habilidad} · {activa.estado} ·{' '}
+                    {new Date(activa.iniciaEn).toLocaleString('es-CO')}
+                  </option>
+                ))}
+              </select>
+              {!cargandoSesiones && sesionesActivas.length === 0 && (
+                <p>No tienes sesiones activas para gestionar.</p>
+              )}
             </div>
             <div className="sesion-acciones-grilla">
               <button
-                className="btn btn-secundario"
-                type="button"
-                disabled={procesando || !sesionId}
-                onClick={() => void ejecutar(() => inscribirseSesion(idSesion), 'Te inscribiste en la sesión.')}
-              >
-                Inscribirme
-              </button>
-              <button
                 className="btn btn-fantasma"
                 type="button"
-                disabled={procesando || !sesionId}
-                onClick={() => void ejecutar(() => cancelarInscripcion(idSesion), 'Inscripción cancelada.')}
+                disabled={procesando || !['PROGRAMADA', 'RESERVADA'].includes(sesionSeleccionada?.estado ?? '')}
+                onClick={() => void ejecutarYRecargar(
+                  () => cancelarInscripcion(idSesion),
+                  'Inscripción cancelada.',
+                )}
               >
                 Cancelar inscripción
               </button>
               <button
                 className="btn btn-secundario"
                 type="button"
-                disabled={procesando || !sesionId}
+                disabled={procesando || sesionSeleccionada?.estado !== 'RESERVADA'}
                 onClick={() => void generarHandshake()}
               >
-                Generar handshake
+                Generar o renovar handshake
               </button>
               <button
                 className="btn btn-primario"
                 type="button"
-                disabled={procesando || !sesionId}
-                onClick={() => void ejecutar(() => confirmarFin(idSesion), 'Fin de sesión confirmado.')}
+                disabled={procesando || !['EN_CURSO', 'PENDIENTE_CONFIRMACION'].includes(sesionSeleccionada?.estado ?? '')}
+                onClick={() => void ejecutarYRecargar(
+                  () => confirmarFin(idSesion),
+                  'Fin de sesión confirmado.',
+                )}
               >
                 Confirmar fin
               </button>
@@ -614,7 +760,7 @@ export function VistaSesiones() {
             <button
               className="btn btn-peligro"
               type="submit"
-              disabled={procesando}
+              disabled={procesando || sesionSeleccionada?.estado !== 'RESERVADA'}
               style={{ marginTop: 'var(--esp-3)' }}
             >
               Reportar inasistencia
@@ -630,12 +776,12 @@ export function VistaSesiones() {
               </div>
             )}
 
-            {sesion && (
+            {sesionSeleccionada && (
               <div style={{ marginTop: 'var(--esp-4)', padding: 'var(--esp-3)', background: 'var(--papel)', borderRadius: 'var(--radio-s)', fontSize: 'var(--fs-meta)', color: 'var(--tinta-suave)' }}>
                 <strong style={{ color: 'var(--tinta)', display: 'block', marginBottom: 'var(--esp-1)' }}>
-                  Estado: {sesion.estado}
+                  Estado: {sesionSeleccionada.estado}
                 </strong>
-                {sesion.aprendizId && <span>Aprendiz ID: {sesion.aprendizId}</span>}
+                <span>Inicio: {new Date(sesionSeleccionada.iniciaEn).toLocaleString('es-CO')}</span>
               </div>
             )}
           </form>
@@ -646,7 +792,7 @@ export function VistaSesiones() {
             aria-labelledby="reportar-problema-titulo"
             onSubmit={(event) => {
               event.preventDefault()
-              void ejecutar(
+              void ejecutarYRecargar(
                 () => reportarProblema(idSesion, motivo.trim()),
                 'Problema reportado.',
               )
@@ -668,7 +814,7 @@ export function VistaSesiones() {
             <button
               className="btn btn-peligro"
               type="submit"
-              disabled={procesando}
+              disabled={procesando || !['RESERVADA', 'EN_CURSO', 'PENDIENTE_CONFIRMACION'].includes(sesionSeleccionada?.estado ?? '')}
             >
               Enviar reporte
             </button>
@@ -766,7 +912,7 @@ export function VistaSesiones() {
             <button
               className="btn btn-primario"
               type="submit"
-              disabled={procesando || !sesionId}
+              disabled={procesando || sesionSeleccionada?.estado !== 'RESERVADA'}
               style={{ marginTop: 'var(--esp-4)' }}
             >
               Confirmar asistencia
@@ -777,6 +923,28 @@ export function VistaSesiones() {
           <div className="panel">
             <h3>Calificar una sesión</h3>
             <div className="panel-grilla">
+              <div className="campo">
+                <label className="campo-etiqueta" htmlFor="cal-sesion">
+                  Sesión completada
+                </label>
+                <select
+                  id="cal-sesion"
+                  value={sesionCalificarId}
+                  onChange={(event) => setSesionCalificarId(event.target.value)}
+                  required
+                >
+                  <option value="">Selecciona una sesión…</option>
+                  {historialParaCalificar.map((item) => (
+                    <option key={item.sesionId} value={item.sesionId}>
+                      #{item.sesionId} · {item.habilidad} ·{' '}
+                      {new Date(item.iniciaEn).toLocaleString('es-CO')}
+                    </option>
+                  ))}
+                </select>
+                {historialParaCalificar.length === 0 && (
+                  <p>Aún no tienes sesiones completadas para calificar.</p>
+                )}
+              </div>
               <div className="campo">
                 <label className="campo-etiqueta" htmlFor="cal-calificacion">Calificación</label>
                 <select
@@ -808,12 +976,16 @@ export function VistaSesiones() {
             <button
               className="btn btn-primario"
               type="button"
-              disabled={procesando || !sesionId}
+              disabled={procesando || !sesionCalificarId}
               style={{ marginTop: 'var(--esp-4)' }}
-              onClick={() => void ejecutar(
-                () => calificarSesion(idSesion, Number(calificacion), comentario.trim()),
-                'Reseña registrada.',
-              )}
+              onClick={() => void ejecutarYRecargar(
+                  () => calificarSesion(
+                    Number(sesionCalificarId),
+                    Number(calificacion),
+                    comentario.trim(),
+                  ),
+                  'Reseña registrada.',
+                )}
             >
               <Star size={16} aria-hidden="true" /> Enviar calificación
             </button>

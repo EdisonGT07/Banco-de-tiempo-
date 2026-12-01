@@ -36,6 +36,21 @@ export interface SesionPrioritaria {
   lugarOEnlace: string | null
 }
 
+export interface SesionResumen {
+  sesionId: number
+  ofertaId: number
+  tutorId: number
+  nombreTutor: string
+  aprendizId: number | null
+  nombreAprendiz: string | null
+  habilidad: string
+  duracionHoras: number
+  iniciaEn: string
+  lugarOEnlace: string | null
+  estado: string
+  prioritaria: boolean
+}
+
 export interface HistorialSesion {
   sesionId: number
   habilidad: string
@@ -56,7 +71,7 @@ export interface Handshake {
 export interface Reporte {
   id: number
   sesionId: number
-  autorId: number
+  autorId: number | null
   revisorId: number | null
   motivo: string
   estado: string
@@ -65,6 +80,8 @@ export interface Reporte {
   motivoResolucion: string | null
   horasReconocidas: number | null
   resueltoEn: string | null
+  automatico: boolean
+  estadoPrevioDisputa: string | null
 }
 
 export type ResolucionReporte =
@@ -79,6 +96,14 @@ export function consultarHistorial(): Promise<HistorialSesion[]> {
 
 export function consultarDisponibilidadPrioritaria(): Promise<SesionPrioritaria[]> {
   return apiRequest<SesionPrioritaria[]>('/sesiones/disponibilidad-prioritaria')
+}
+
+export function consultarSesionesDisponibles(): Promise<SesionResumen[]> {
+  return apiRequest<SesionResumen[]>('/sesiones/disponibles')
+}
+
+export function consultarSesionesActivas(): Promise<SesionResumen[]> {
+  return apiRequest<SesionResumen[]>('/sesiones/me/activas')
 }
 
 export function inscribirseSesion(sesionId: number): Promise<Sesion> {

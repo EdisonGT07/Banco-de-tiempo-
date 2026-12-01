@@ -23,8 +23,11 @@ public class ReporteJpaEntity {
     @Column(name = "sesion_id", nullable = false)
     private Long sesionId;
 
-    @Column(name = "autor_id", nullable = false)
+    @Column(name = "autor_id")
     private Long autorId;
+
+    @Column(name = "automatico", nullable = false)
+    private boolean automatico;
 
     @Column(name = "revisor_id")
     private Long revisorId;
@@ -73,6 +76,14 @@ public class ReporteJpaEntity {
 
     public void setAutorId(Long autorId) {
         this.autorId = autorId;
+    }
+
+    public boolean isAutomatico() {
+        return automatico;
+    }
+
+    public void setAutomatico(boolean automatico) {
+        this.automatico = automatico;
     }
 
     public Long getRevisorId() {

@@ -11,6 +11,12 @@ import java.util.List;
 public interface SesionesUseCases {
     List<HistorialSesion> consultarHistorial(Long personaId);
 
+    List<SesionResumen> consultarSesionesDisponibles(Long personaId);
+
+    List<SesionResumen> consultarSesionesActivas(Long personaId);
+
+    int expirarConfirmacionesVencidas();
+
     Sesion inscribirseEnSesion(Long aprendizId, Long sesionId);
 
     Sesion cancelarInscripcion(Long actorId, Long sesionId);
@@ -53,6 +59,22 @@ public interface SesionesUseCases {
         ) {
             this(sesionId, habilidad, nombreParticipante, rol, duracionHoras, iniciaEn, false);
         }
+    }
+
+    record SesionResumen(
+            Long sesionId,
+            Long ofertaId,
+            Long tutorId,
+            String nombreTutor,
+            Long aprendizId,
+            String nombreAprendiz,
+            String habilidad,
+            BigDecimal duracionHoras,
+            OffsetDateTime iniciaEn,
+            String lugarOEnlace,
+            Sesion.EstadoSesion estado,
+            boolean prioritaria
+    ) {
     }
 
     record Handshake(Evidencia evidencia, String token, String codigoCorto) {

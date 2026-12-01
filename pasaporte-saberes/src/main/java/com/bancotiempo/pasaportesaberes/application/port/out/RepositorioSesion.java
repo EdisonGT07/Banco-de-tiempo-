@@ -13,6 +13,12 @@ public interface RepositorioSesion {
 
     List<Sesion> listarPorPersona(Long personaId);
 
+    List<Sesion> listarSesionesDisponibles(OffsetDateTime ahora, Long personaId);
+
+    List<Sesion> listarSesionesActivas(Long personaId, OffsetDateTime ahora);
+
+    List<Long> listarPendientesConfirmacionVencidas(OffsetDateTime limite);
+
     List<Sesion> listarCompletadasPorTutor(Long tutorId);
 
     List<Sesion> listarDisponibilidadPrioritaria(OffsetDateTime ahora, Long personaId);

@@ -224,3 +224,32 @@ administrativos se guardan en la base de datos mediante la migración Flyway V4.
 | `GET` | `/api/v1/sesiones/disponibilidad-prioritaria` | Listar horarios prioritarios disponibles para la persona autenticada |
 | `POST` | `/api/v1/sesiones/{sesionId}/inasistencias` | Registrar una inasistencia; body: `{"inasistente":"TUTOR"}` o `{"inasistente":"APRENDIZ"}` |
 | `PATCH` | `/api/v1/admin/reportes/{reporteId}` | Resolver o descartar con `resolucion`, `motivo` y, para ajustes, `horasReconocidas` |
+
+## Agenda y vencimientos de sesiones
+
+La vista de sesiones consulta las sesiones disponibles y las sesiones activas de la
+persona autenticada, por lo que ya no es necesario escribir sus IDs para realizar
+acciones. El servidor evita cruces de horario para tutores y aprendices en sesiones
+programadas, reservadas, en curso, pendientes de confirmación, expiradas o disputadas.
+Los horarios consecutivos son válidos cuando una sesión termina exactamente al iniciar
+la siguiente.
+
+Un handshake puede renovarse solo si venció o alcanzó el límite de intentos; una
+credencial ya consumida no se puede reutilizar. Si una persona deja pendiente la
+confirmación de cierre, el plazo vence al cumplirse **24 horas desde la primera
+confirmación**. Una tarea automática revisa estos casos cada minuto, conserva las horas
+reservadas y envía la sesión a revisión administrativa mediante un reporte automático.
+Estos reportes aparecen en la cola de administración y deben resolverse con una decisión
+que cierre la sesión; no se permite descartarlos y reanudar una sesión cuyo plazo venció.
+
+El catálogo también rechaza habilidades cuyo nombre ya exista, sin distinguir
+mayúsculas/minúsculas ni espacios al inicio o al final.
+
+| Método | Ruta | Propósito |
+|--------|------|-----------|
+| `GET` | `/api/v1/sesiones/disponibles` | Listar sesiones programadas que puede reservar la persona autenticada |
+| `GET` | `/api/v1/sesiones/me/activas` | Listar sesiones activas de la persona autenticada |
+| `GET` | `/api/v1/admin/reportes/pendientes` | Consultar la cola de reportes abiertos y los asignados al administrador autenticado |
+
+La migración Flyway V5 habilita reportes automáticos sin autor participante e incorpora
+un índice para localizar confirmaciones vencidas.

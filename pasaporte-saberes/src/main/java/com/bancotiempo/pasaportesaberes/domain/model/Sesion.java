@@ -2,6 +2,7 @@ package com.bancotiempo.pasaportesaberes.domain.model;
 
 import com.bancotiempo.pasaportesaberes.domain.exception.SesionInvalidaException;
 
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 
@@ -135,7 +136,6 @@ public record Sesion(
                 || estadoPrevioDisputa == EstadoSesion.COMPLETADA
                 || estadoPrevioDisputa == EstadoSesion.CANCELADA
                 || estadoPrevioDisputa == EstadoSesion.NO_ASISTIO
-                || estadoPrevioDisputa == EstadoSesion.EXPIRADA
                 || estadoPrevioDisputa == EstadoSesion.RESUELTA)) {
             throw new SesionInvalidaException(
                     "DISPUTADA requiere un estado previo activo");
@@ -194,6 +194,26 @@ public record Sesion(
                 null,
                 null
         );
+    }
+
+    public boolean ocupaAgenda() {
+        return estado == EstadoSesion.PROGRAMADA
+                || estado == EstadoSesion.RESERVADA
+                || estado == EstadoSesion.EN_CURSO
+                || estado == EstadoSesion.PENDIENTE_CONFIRMACION
+                || estado == EstadoSesion.EXPIRADA
+                || estado == EstadoSesion.DISPUTADA;
+    }
+
+    public boolean seSolapaCon(OffsetDateTime otroInicio, BigDecimal otraDuracionHoras) {
+        if (otroInicio == null || otraDuracionHoras == null
+                || otraDuracionHoras.signum() <= 0) {
+            throw new SesionInvalidaException(
+                    "El inicio y la duración de la otra sesión deben ser válidos");
+        }
+        OffsetDateTime finActual = iniciaEn.plus(duracionComoTiempo(oferta.duracionHoras()));
+        OffsetDateTime finOtra = otroInicio.plus(duracionComoTiempo(otraDuracionHoras));
+        return iniciaEn.isBefore(finOtra) && otroInicio.isBefore(finActual);
     }
 
     public Sesion confirmarHandshake(Persona actor) {
@@ -328,7 +348,7 @@ public record Sesion(
         OffsetDateTime primeraConfirmacion = finConfirmacionTutor != null
                 ? finConfirmacionTutor
                 : finConfirmacionAprendiz;
-        if (!ahora.isAfter(primeraConfirmacion.plus(plazoConfirmacion))) {
+        if (ahora.isBefore(primeraConfirmacion.plus(plazoConfirmacion))) {
             throw new SesionInvalidaException(
                     "El plazo para confirmar el fin aún no ha vencido");
         }
@@ -358,6 +378,24 @@ public record Sesion(
                 canceladaPorId,
                 null,
                 estado,
+                prioritaria,
+                sesionOrigenId,
+                null
+        );
+    }
+
+    public Sesion disputarPorExpiracion() {
+        exigirEstado(EstadoSesion.EXPIRADA);
+        return nueva(
+                aprendiz,
+                EstadoSesion.DISPUTADA,
+                finConfirmacionTutor,
+                finConfirmacionAprendiz,
+                null,
+                canceladaEn,
+                canceladaPorId,
+                null,
+                EstadoSesion.EXPIRADA,
                 prioritaria,
                 sesionOrigenId,
                 null
@@ -416,6 +454,10 @@ public record Sesion(
         if (estadoPrevioDisputa == null) {
             throw new SesionInvalidaException(
                     "No se puede restaurar una disputa sin estado previo");
+        }
+        if (estadoPrevioDisputa == EstadoSesion.EXPIRADA) {
+            throw new SesionInvalidaException(
+                    "Una sesión expirada debe resolverse administrativamente");
         }
         return nueva(
                 aprendiz,
@@ -578,6 +620,18 @@ public record Sesion(
     private static void validarPlazo(Duration plazo, String nombre) {
         if (plazo == null || plazo.isNegative() || plazo.isZero()) {
             throw new SesionInvalidaException(nombre + " debe ser mayor que cero");
+        }
+    }
+
+    private static Duration duracionComoTiempo(BigDecimal horas) {
+        try {
+            long nanosegundos = horas
+                    .multiply(BigDecimal.valueOf(3_600_000_000_000L))
+                    .longValueExact();
+            return Duration.ofNanos(nanosegundos);
+        } catch (ArithmeticException exception) {
+            throw new SesionInvalidaException(
+                    "La duración de la sesión no se puede representar con precisión");
         }
     }
 

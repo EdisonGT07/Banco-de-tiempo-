@@ -16,8 +16,8 @@ import com.bancotiempo.pasaportesaberes.domain.model.QuererAprender;
 import com.bancotiempo.pasaportesaberes.domain.model.QuererAprenderId;
 import com.bancotiempo.pasaportesaberes.domain.model.Sesion;
 
-import java.util.Objects;
 import java.util.List;
+import java.util.Objects;
 
 public final class CatalogoService implements CatalogoUseCases {
     private final RepositorioUsuario usuarios;
@@ -99,10 +99,15 @@ public final class CatalogoService implements CatalogoUseCases {
             throw error(ErrorAplicacionException.Codigo.VALIDACION,
                     "El nombre y la categoría del saber son obligatorios");
         }
+        String nombre = solicitud.nombre().trim();
+        if (habilidades.existePorNombreIgnorandoMayusculas(nombre)) {
+            throw error(ErrorAplicacionException.Codigo.CONFLICTO,
+                    "Ya existe una habilidad con ese nombre");
+        }
         Habilidad guardada = habilidades.guardar(
                 new Habilidad(
                         null,
-                        solicitud.nombre().trim(),
+                        nombre,
                         solicitud.categoria().trim()));
         return new CatalogoUseCases.HabilidadPublica(
                 guardada.id(),
@@ -118,7 +123,8 @@ public final class CatalogoService implements CatalogoUseCases {
                     "La sesión debe programarse para una fecha futura");
         }
         return unidadDeTrabajo.ejecutar(() -> {
-            Persona actor = buscarPersona(solicitud.tutorId());
+            Persona actor = usuarios.bloquearPersonaPorId(solicitud.tutorId())
+                    .orElseThrow(() -> noEncontrado("No se encontró la persona"));
             actor.validarPuedeParticipar(reloj.ahora());
             Oferta oferta = ofertas.buscarPorId(solicitud.ofertaId())
                     .orElseThrow(() -> noEncontrado("No se encontró la oferta"));
@@ -130,6 +136,12 @@ public final class CatalogoService implements CatalogoUseCases {
                 throw error(ErrorAplicacionException.Codigo.CONFLICTO,
                         "No se pueden crear sesiones desde una oferta inactiva");
             }
+            ValidadorAgenda.validarSinCruce(
+                    sesiones.listarPorPersona(actor.getId()),
+                    null,
+                    solicitud.iniciaEn(),
+                    oferta.duracionHoras()
+            );
             return sesiones.guardar(new Sesion(
                     null,
                     oferta,

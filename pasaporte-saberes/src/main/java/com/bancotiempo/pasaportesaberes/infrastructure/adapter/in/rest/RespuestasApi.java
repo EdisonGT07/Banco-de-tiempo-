@@ -65,6 +65,23 @@ public final class RespuestasApi {
         );
     }
 
+    static SesionResumenResponse sesionResumen(SesionesUseCases.SesionResumen sesion) {
+        return new SesionResumenResponse(
+                sesion.sesionId(),
+                sesion.ofertaId(),
+                sesion.tutorId(),
+                sesion.nombreTutor(),
+                sesion.aprendizId(),
+                sesion.nombreAprendiz(),
+                sesion.habilidad(),
+                sesion.duracionHoras(),
+                sesion.iniciaEn(),
+                sesion.lugarOEnlace(),
+                sesion.estado(),
+                sesion.prioritaria()
+        );
+    }
+
     static SesionPrioritariaResponse sesionPrioritaria(Sesion sesion) {
         return new SesionPrioritariaResponse(
                 sesion.id(),
@@ -133,7 +150,7 @@ public final class RespuestasApi {
         return new ReporteResponse(
                 reporte.id(),
                 reporte.sesion().id(),
-                reporte.autor().getId(),
+                reporte.autor() == null ? null : reporte.autor().getId(),
                 reporte.revisor() == null ? null : reporte.revisor().getId(),
                 reporte.motivo(),
                 reporte.estado(),
@@ -141,7 +158,9 @@ public final class RespuestasApi {
                 reporte.resolucion(),
                 reporte.motivoResolucion(),
                 reporte.horasReconocidas(),
-                reporte.resueltoEn()
+                reporte.resueltoEn(),
+                reporte.automatico(),
+                reporte.sesion().estadoPrevioDisputa()
         );
     }
 
@@ -291,6 +310,22 @@ public final class RespuestasApi {
     ) {
     }
 
+    public record SesionResumenResponse(
+            Long sesionId,
+            Long ofertaId,
+            Long tutorId,
+            String nombreTutor,
+            Long aprendizId,
+            String nombreAprendiz,
+            String habilidad,
+            BigDecimal duracionHoras,
+            OffsetDateTime iniciaEn,
+            String lugarOEnlace,
+            Sesion.EstadoSesion estado,
+            boolean prioritaria
+    ) {
+    }
+
     public record HistorialSesionResponse(
             Long sesionId,
             String habilidad,
@@ -344,7 +379,9 @@ public final class RespuestasApi {
             Reporte.Resolucion resolucion,
             String motivoResolucion,
             BigDecimal horasReconocidas,
-            OffsetDateTime resueltoEn
+            OffsetDateTime resueltoEn,
+            boolean automatico,
+            Sesion.EstadoSesion estadoPrevioDisputa
     ) {
     }
 

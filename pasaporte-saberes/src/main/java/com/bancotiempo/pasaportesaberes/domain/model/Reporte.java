@@ -16,7 +16,8 @@ public record Reporte(
     Resolucion resolucion,
     String motivoResolucion,
     BigDecimal horasReconocidas,
-    OffsetDateTime resueltoEn
+    OffsetDateTime resueltoEn,
+    boolean automatico
 ) {
     public enum EstadoReporte {
         ABIERTO,
@@ -52,22 +53,77 @@ public record Reporte(
                 null,
                 null,
                 null,
-                null
+                null,
+                false
+        );
+    }
+
+    public Reporte(
+            Long id,
+            Sesion sesion,
+            Persona autor,
+            Administrador revisor,
+            String motivo,
+            EstadoReporte estado,
+            OffsetDateTime creadoEn,
+            Resolucion resolucion,
+            String motivoResolucion,
+            BigDecimal horasReconocidas,
+            OffsetDateTime resueltoEn
+    ) {
+        this(
+                id,
+                sesion,
+                autor,
+                revisor,
+                motivo,
+                estado,
+                creadoEn,
+                resolucion,
+                motivoResolucion,
+                horasReconocidas,
+                resueltoEn,
+                false
+        );
+    }
+
+    public static Reporte porVencimiento(
+            Sesion sesion,
+            String motivo,
+            OffsetDateTime creadoEn
+    ) {
+        return new Reporte(
+                null,
+                sesion,
+                null,
+                null,
+                motivo,
+                EstadoReporte.ABIERTO,
+                creadoEn,
+                null,
+                null,
+                null,
+                null,
+                true
         );
     }
 
     public Reporte {
-        if (sesion == null || autor == null || motivo == null || motivo.isBlank()
+        if (sesion == null || motivo == null || motivo.isBlank()
                 || estado == null || creadoEn == null) {
             throw new ReporteInvalidoException(
-                    "La sesión, autor, motivo, estado y fecha son obligatorios");
+                    "La sesión, motivo, estado y fecha son obligatorios");
+        }
+        if ((automatico && autor != null) || (!automatico && autor == null)) {
+            throw new ReporteInvalidoException(
+                    "Solo un reporte automático puede carecer de autor participante");
         }
         if ((estado == EstadoReporte.ABIERTO || estado == EstadoReporte.EN_REVISION)
                 && sesion.estado() != Sesion.EstadoSesion.DISPUTADA) {
             throw new ReporteInvalidoException(
                     "Un reporte abierto requiere una sesión DISPUTADA");
         }
-        if (!esParticipante(autor, sesion)) {
+        if (autor != null && !esParticipante(autor, sesion)) {
             throw new ReporteInvalidoException(
                     "El autor del reporte debe participar en la sesión");
         }
@@ -246,7 +302,8 @@ public record Reporte(
                 nuevaResolucion,
                 nuevoMotivoResolucion,
                 nuevasHorasReconocidas,
-                nuevaFechaResolucion
+                nuevaFechaResolucion,
+                automatico
         );
     }
 

@@ -28,6 +28,48 @@ public interface SesionJpaRepository extends JpaRepository<SesionJpaEntity, Long
             SELECT s.*
             FROM sesion s
             JOIN oferta o ON o.id = s.oferta_id
+            WHERE s.estado = 'PROGRAMADA'
+              AND s.prioritaria = FALSE
+              AND s.inicia_en > :ahora
+              AND o.activa = TRUE
+              AND o.tutor_id <> :personaId
+            ORDER BY s.inicia_en
+            """, nativeQuery = true)
+    List<SesionJpaEntity> findAllDisponibles(
+            @Param("ahora") OffsetDateTime ahora,
+            @Param("personaId") Long personaId
+    );
+
+    @Query(value = """
+            SELECT s.*
+            FROM sesion s
+            JOIN oferta o ON o.id = s.oferta_id
+            WHERE (s.aprendiz_id = :personaId OR o.tutor_id = :personaId)
+              AND s.estado IN ('PROGRAMADA', 'RESERVADA', 'EN_CURSO',
+                               'PENDIENTE_CONFIRMACION', 'EXPIRADA', 'DISPUTADA')
+              AND (s.estado <> 'PROGRAMADA' OR s.inicia_en > :ahora)
+            ORDER BY s.inicia_en
+            """, nativeQuery = true)
+    List<SesionJpaEntity> findAllActivasForPersona(
+            @Param("personaId") Long personaId,
+            @Param("ahora") OffsetDateTime ahora
+    );
+
+    @Query(value = """
+            SELECT s.id
+            FROM sesion s
+            WHERE s.estado = 'EXPIRADA'
+               OR (s.estado = 'PENDIENTE_CONFIRMACION'
+                   AND COALESCE(s.fin_conf_tutor_en, s.fin_conf_apr_en) <= :limite)
+            ORDER BY COALESCE(s.fin_conf_tutor_en, s.fin_conf_apr_en) NULLS FIRST
+            LIMIT 100
+            """, nativeQuery = true)
+    List<Long> findPendingConfirmationExpiredBefore(@Param("limite") OffsetDateTime limite);
+
+    @Query(value = """
+            SELECT s.*
+            FROM sesion s
+            JOIN oferta o ON o.id = s.oferta_id
             WHERE o.tutor_id = :tutorId AND s.estado = 'COMPLETADA'
             ORDER BY s.inicia_en
             """, nativeQuery = true)

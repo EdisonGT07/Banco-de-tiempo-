@@ -54,6 +54,28 @@ public class RepositorioSesionJpa implements RepositorioSesion {
 
     @Override
     @Transactional(readOnly = true)
+    public List<Sesion> listarSesionesDisponibles(OffsetDateTime ahora, Long personaId) {
+        return sesiones.findAllDisponibles(ahora, personaId).stream()
+                .map(this::aDominio)
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Sesion> listarSesionesActivas(Long personaId, OffsetDateTime ahora) {
+        return sesiones.findAllActivasForPersona(personaId, ahora).stream()
+                .map(this::aDominio)
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Long> listarPendientesConfirmacionVencidas(OffsetDateTime limite) {
+        return sesiones.findPendingConfirmationExpiredBefore(limite);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<Sesion> listarCompletadasPorTutor(Long tutorId) {
         return sesiones.findAllCompletadasByTutor(tutorId).stream()
                 .map(this::aDominio)

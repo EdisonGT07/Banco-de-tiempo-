@@ -43,6 +43,28 @@ public class SesionesRestController {
                 .toList();
     }
 
+    @GetMapping("/disponibles")
+    public List<RespuestasApi.SesionResumenResponse> sesionesDisponibles(
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        return sesiones.consultarSesionesDisponibles(
+                        IdentidadAutenticada.usuarioId(jwt))
+                .stream()
+                .map(RespuestasApi::sesionResumen)
+                .toList();
+    }
+
+    @GetMapping("/me/activas")
+    public List<RespuestasApi.SesionResumenResponse> sesionesActivas(
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        return sesiones.consultarSesionesActivas(
+                        IdentidadAutenticada.usuarioId(jwt))
+                .stream()
+                .map(RespuestasApi::sesionResumen)
+                .toList();
+    }
+
     @GetMapping("/disponibilidad-prioritaria")
     public List<RespuestasApi.SesionPrioritariaResponse> disponibilidadPrioritaria(
             @AuthenticationPrincipal Jwt jwt

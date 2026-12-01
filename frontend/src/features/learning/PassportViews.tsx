@@ -9,11 +9,12 @@ import {
 } from '../../services/pasaporte'
 import type { Pasaporte, Rangos } from '../../services/pasaporte'
 import {
+  consultarReportesPendientes,
   desbloquearPersona,
   obtenerPanelImpacto,
   revisarReporte,
 } from '../../services/administracion'
-import type { PanelImpacto } from '../../services/administracion'
+import type { PanelImpacto, ReportePendiente } from '../../services/administracion'
 import type { ResolucionReporte } from '../../services/sesiones'
 import { Alerta, EstadoVacio } from '../../components/ui'
 
@@ -165,6 +166,7 @@ function TarjetaRango({ titulo, rango }: { titulo: string; rango: string }) {
 export function VistaAdministracion() {
   const { perfil } = useAuth()
   const [panel, setPanel] = useState<PanelImpacto | null>(null)
+  const [reportesPendientes, setReportesPendientes] = useState<ReportePendiente[]>([])
   const [reporteId, setReporteId] = useState('')
   const [resolucion, setResolucion] =
     useState<ResolucionReporte>('CANCELAR_LIBERAR')
@@ -174,6 +176,15 @@ export function VistaAdministracion() {
   const [exito, setExito] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [procesando, setProcesando] = useState(false)
+  const [cargandoReportes, setCargandoReportes] = useState(true)
+  const reporteSeleccionado = reportesPendientes.find(
+    (reporte) => String(reporte.id) === reporteId,
+  )
+  const resolucionEfectiva =
+    reporteSeleccionado?.estadoPrevioDisputa === 'EXPIRADA'
+        && resolucion === 'DESCARTAR_REANUDAR'
+      ? 'CANCELAR_LIBERAR'
+      : resolucion
 
   useEffect(() => {
     if (perfil?.tipoCuenta !== 'ADMIN') return
@@ -185,20 +196,57 @@ export function VistaAdministracion() {
           problema instanceof Error ? problema.message : 'No se pudo cargar el panel.',
         )
       })
+    void consultarReportesPendientes()
+      .then((resultado) => {
+        if (!vigente) return
+        setReportesPendientes(resultado)
+        setReporteId((actual) =>
+          resultado.some((reporte) => String(reporte.id) === actual)
+            ? actual
+            : resultado[0]
+              ? String(resultado[0].id)
+              : '',
+        )
+      })
+      .catch((problema: unknown) => {
+        if (vigente) setError(
+          problema instanceof Error
+            ? problema.message
+            : 'No se pudieron cargar los reportes pendientes.',
+        )
+      })
+      .finally(() => { if (vigente) setCargandoReportes(false) })
     return () => { vigente = false }
   }, [perfil?.tipoCuenta])
 
-  async function ejecutarAccion(accion: () => Promise<unknown>, texto: string) {
+  async function cargarReportesPendientes() {
+    const resultado = await consultarReportesPendientes()
+    setReportesPendientes(resultado)
+    setReporteId((actual) =>
+      resultado.some((reporte) => String(reporte.id) === actual)
+        ? actual
+        : resultado[0]
+          ? String(resultado[0].id)
+          : '',
+    )
+  }
+
+  async function ejecutarAccion(
+    accion: () => Promise<unknown>,
+    texto: string,
+  ): Promise<boolean> {
     setProcesando(true)
     setExito(null)
     setError(null)
     try {
       await accion()
       setExito(texto)
+      return true
     } catch (problema) {
       setError(
         problema instanceof Error ? problema.message : 'No se pudo completar la acción.',
       )
+      return false
     } finally {
       setProcesando(false)
     }
@@ -206,17 +254,28 @@ export function VistaAdministracion() {
 
   async function enviarResolucion(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    await ejecutarAccion(
+    const aplicada = await ejecutarAccion(
       () => revisarReporte(
         Number(reporteId),
-        resolucion,
+        resolucionEfectiva,
         motivoResolucion.trim(),
-        resolucion === 'AJUSTAR_HORAS'
+        resolucionEfectiva === 'AJUSTAR_HORAS'
           ? Number(horasReconocidas)
           : undefined,
       ),
       'La decisión administrativa quedó registrada.',
     )
+    if (aplicada) {
+      try {
+        await cargarReportesPendientes()
+      } catch (problema) {
+        setError(
+          problema instanceof Error
+            ? problema.message
+            : 'La decisión se guardó, pero no se pudo actualizar la lista de reportes.',
+        )
+      }
+    }
   }
 
   if (perfil?.tipoCuenta !== 'ADMIN') {
@@ -258,17 +317,35 @@ export function VistaAdministracion() {
         >
           <h3 id="revision-reporte-titulo">Revisión de reporte</h3>
           <div className="campo" style={{ marginBottom: 'var(--esp-4)' }}>
-            <label className="campo-etiqueta" htmlFor="reporte-id">ID del reporte</label>
-            <input
+            <label className="campo-etiqueta" htmlFor="reporte-id">
+              Reporte pendiente
+            </label>
+            <select
               id="reporte-id"
               name="reporteId"
-              type="number"
-              min="1"
               required
               value={reporteId}
-              onChange={(e) => setReporteId(e.target.value)}
-              inputMode="numeric"
-            />
+              onChange={(event) => setReporteId(event.target.value)}
+              disabled={cargandoReportes || reportesPendientes.length === 0}
+            >
+              <option value="">
+                {cargandoReportes ? 'Cargando reportes…' : 'No hay reportes pendientes'}
+              </option>
+              {reportesPendientes.map((reporte) => (
+                <option key={reporte.id} value={reporte.id}>
+                  Reporte #{reporte.id} · Sesión #{reporte.sesionId} ·{' '}
+                  {reporte.automatico ? 'Generado por el sistema' : 'Reportado por participante'}
+                </option>
+              ))}
+            </select>
+            {reporteSeleccionado && (
+              <p>
+                {reporteSeleccionado.motivo}
+                {reporteSeleccionado.estadoPrevioDisputa === 'EXPIRADA'
+                  ? ' Las horas siguen reservadas; el caso debe cerrarse con una decisión administrativa.'
+                  : ''}
+              </p>
+            )}
           </div>
           <fieldset>
             <legend>Decisión</legend>
@@ -277,7 +354,7 @@ export function VistaAdministracion() {
                 type="radio"
                 name="resolucion"
                 value="COMPLETAR"
-                checked={resolucion === 'COMPLETAR'}
+                checked={resolucionEfectiva === 'COMPLETAR'}
                 onChange={() => setResolucion('COMPLETAR')}
               />
               Completar y liquidar todas las horas
@@ -287,7 +364,7 @@ export function VistaAdministracion() {
                 type="radio"
                 name="resolucion"
                 value="CANCELAR_LIBERAR"
-                checked={resolucion === 'CANCELAR_LIBERAR'}
+                checked={resolucionEfectiva === 'CANCELAR_LIBERAR'}
                 onChange={() => setResolucion('CANCELAR_LIBERAR')}
               />
               Cancelar y devolver las horas al aprendiz
@@ -297,7 +374,7 @@ export function VistaAdministracion() {
                 type="radio"
                 name="resolucion"
                 value="AJUSTAR_HORAS"
-                checked={resolucion === 'AJUSTAR_HORAS'}
+                checked={resolucionEfectiva === 'AJUSTAR_HORAS'}
                 onChange={() => setResolucion('AJUSTAR_HORAS')}
               />
               Ajustar parcialmente las horas
@@ -307,13 +384,14 @@ export function VistaAdministracion() {
                 type="radio"
                 name="resolucion"
                 value="DESCARTAR_REANUDAR"
-                checked={resolucion === 'DESCARTAR_REANUDAR'}
+                checked={resolucionEfectiva === 'DESCARTAR_REANUDAR'}
                 onChange={() => setResolucion('DESCARTAR_REANUDAR')}
+                disabled={reporteSeleccionado?.estadoPrevioDisputa === 'EXPIRADA'}
               />
               Descartar reporte y reanudar la sesión
             </label>
           </fieldset>
-          {resolucion === 'AJUSTAR_HORAS' && (
+          {resolucionEfectiva === 'AJUSTAR_HORAS' && (
             <div className="campo" style={{ marginTop: 'var(--esp-4)' }}>
               <label className="campo-etiqueta" htmlFor="horas-reconocidas">
                 Horas reconocidas al destino de la oferta
@@ -348,7 +426,7 @@ export function VistaAdministracion() {
           <button
             className="btn btn-primario"
             type="submit"
-            disabled={procesando}
+            disabled={procesando || !reporteId}
           >
             Aplicar decisión
           </button>

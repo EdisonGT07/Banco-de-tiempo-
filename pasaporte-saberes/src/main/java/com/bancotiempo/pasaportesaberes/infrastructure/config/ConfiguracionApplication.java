@@ -224,9 +224,10 @@ public class ConfiguracionApplication {
             ConsultasImpacto consultasImpacto,
             DesbloqueadorPersona desbloqueador,
             UnidadDeTrabajo unidadDeTrabajo,
-            SesionesUseCases sesiones
+            SesionesUseCases sesiones,
+            RepositorioReporte reportes
     ) {
         return new AdministracionService(
-                usuarios, consultasImpacto, desbloqueador, unidadDeTrabajo, sesiones);
+                usuarios, consultasImpacto, desbloqueador, unidadDeTrabajo, sesiones, reportes);
     }
 }

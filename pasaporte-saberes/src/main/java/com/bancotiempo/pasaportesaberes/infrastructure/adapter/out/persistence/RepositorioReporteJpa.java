@@ -12,6 +12,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -39,6 +40,14 @@ public class RepositorioReporteJpa implements RepositorioReporte {
 
     @Override
     @Transactional(readOnly = true)
+    public List<Reporte> listarPendientesParaAdmin(Long administradorId) {
+        return reportes.findAllPendingForAdmin(administradorId).stream()
+                .map(this::aDominio)
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Optional<BigDecimal> buscarHorasReconocidasPorSesion(Long sesionId) {
         return reportes.findHorasReconocidasPorSesion(sesionId);
     }
@@ -52,7 +61,8 @@ public class RepositorioReporteJpa implements RepositorioReporte {
                 () -> new IllegalStateException(
                         "No existe el reporte que se quiere actualizar"));
         entidad.setSesionId(reporte.sesion().id());
-        entidad.setAutorId(reporte.autor().getId());
+        entidad.setAutorId(reporte.autor() == null ? null : reporte.autor().getId());
+        entidad.setAutomatico(reporte.automatico());
         entidad.setRevisorId(
                 reporte.revisor() == null ? null : reporte.revisor().getId());
         entidad.setMotivo(reporte.motivo());
@@ -69,7 +79,9 @@ public class RepositorioReporteJpa implements RepositorioReporte {
         Sesion sesion = sesiones.buscarPorId(entidad.getSesionId()).orElseThrow(
                 () -> new IllegalStateException(
                         "El reporte referencia una sesión inexistente"));
-        Persona autor = buscarPersona(entidad.getAutorId());
+        Persona autor = entidad.getAutorId() == null
+                ? null
+                : buscarPersona(entidad.getAutorId());
         Administrador revisor = entidad.getRevisorId() == null
                 ? null
                 : buscarAdministrador(entidad.getRevisorId());
@@ -84,7 +96,8 @@ public class RepositorioReporteJpa implements RepositorioReporte {
                 entidad.getResolucion(),
                 entidad.getMotivoResolucion(),
                 entidad.getHorasReconocidas(),
-                entidad.getResueltoEn()
+                entidad.getResueltoEn(),
+                entidad.isAutomatico()
         );
     }
 

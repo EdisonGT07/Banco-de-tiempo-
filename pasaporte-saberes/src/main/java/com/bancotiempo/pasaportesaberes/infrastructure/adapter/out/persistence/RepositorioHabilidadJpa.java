@@ -23,6 +23,11 @@ public class RepositorioHabilidadJpa implements RepositorioHabilidad {
     }
 
     @Override
+    public boolean existePorNombreIgnorandoMayusculas(String nombre) {
+        return habilidades.existsByNombreIgnoreCase(nombre);
+    }
+
+    @Override
     public List<Habilidad> listarTodas() {
         return habilidades.findAllByOrderByNombre().stream()
                 .map(RepositorioHabilidadJpa::aDominio)

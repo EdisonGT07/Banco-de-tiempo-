@@ -226,6 +226,108 @@ class SesionesServicePoliticasTest {
                         "Se reconoce parcialmente el tiempo dictado.")));
     }
 
+    @Test
+    void renuevaHandshakeExpiradoReutilizandoLaEvidenciaExistente() {
+        Sesion reservada = sesionReservada(ahora.plusHours(2));
+        Evidencia expirada = new Evidencia(
+                81L,
+                reservada,
+                "a".repeat(64),
+                "b".repeat(64),
+                ahora.minusMinutes(1),
+                null,
+                (short) 0,
+                null,
+                null,
+                null,
+                ahora.minusMinutes(31)
+        );
+        RepositorioSesion sesiones = mock(RepositorioSesion.class);
+        RepositorioUsuario usuarios = mock(RepositorioUsuario.class);
+        RepositorioEvidencia evidencias = mock(RepositorioEvidencia.class);
+        GeneradorToken generador = mock(GeneradorToken.class);
+        when(sesiones.bloquearPorId(reservada.id())).thenReturn(Optional.of(reservada));
+        when(usuarios.buscarPorId(tutor.getId())).thenReturn(Optional.of(tutor));
+        when(evidencias.buscarPorSesion(reservada.id())).thenReturn(Optional.of(expirada));
+        when(evidencias.guardar(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(generador.generarTokenSesion()).thenReturn("c".repeat(32));
+        when(generador.generarCodigoCorto()).thenReturn("123456");
+
+        SesionesService servicio = new SesionesService(
+                usuarios,
+                mock(RepositorioOferta.class),
+                sesiones,
+                mock(RepositorioBilletera.class),
+                mock(RepositorioTransaccion.class),
+                evidencias,
+                mock(RepositorioReporte.class),
+                generador,
+                mock(AlmacenEvidencias.class),
+                mock(PoliticaTope.class),
+                mock(NotificadorTope.class),
+                unidadDeTrabajoDirecta(),
+                relojFijo(),
+                mock(PasaporteUseCases.class),
+                Duration.ofMinutes(30)
+        );
+
+        SesionesUseCases.Handshake handshake =
+                servicio.iniciarHandshake(tutor.getId(), reservada.id());
+
+        assertThat(handshake.token()).isEqualTo("c".repeat(32));
+        assertThat(handshake.codigoCorto()).isEqualTo("123456");
+        assertThat(handshake.evidencia().id()).isEqualTo(expirada.id());
+        verify(evidencias).guardar(argThat(evidencia ->
+                evidencia.id().equals(expirada.id())
+                        && evidencia.intentosFallidos() == 0
+                        && evidencia.expiraEn().equals(ahora.plusMinutes(30))));
+    }
+
+    @Test
+    void alCumplir24HorasMueveLaSesionARevisionYGeneraReporteAutomatico() {
+        Sesion pendiente = new Sesion(
+                90L,
+                oferta,
+                aprendiz,
+                ahora.minusHours(25),
+                "Enlace",
+                Sesion.EstadoSesion.PENDIENTE_CONFIRMACION,
+                ahora.minusHours(24),
+                null,
+                null,
+                1,
+                ahora.minusDays(2)
+        );
+        RepositorioSesion sesiones = mock(RepositorioSesion.class);
+        RepositorioReporte reportes = mock(RepositorioReporte.class);
+        when(sesiones.listarPendientesConfirmacionVencidas(ahora.minusHours(24)))
+                .thenReturn(List.of(pendiente.id()));
+        when(sesiones.bloquearPorId(pendiente.id())).thenReturn(Optional.of(pendiente));
+        when(sesiones.guardar(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(reportes.guardar(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        SesionesService servicio = servicio(
+                sesiones,
+                mock(RepositorioBilletera.class),
+                mock(RepositorioTransaccion.class),
+                mock(RepositorioUsuario.class),
+                unidadDeTrabajoDirecta(),
+                reportes,
+                relojFijo(),
+                mock(PoliticaTope.class)
+        );
+
+        assertThat(servicio.expirarConfirmacionesVencidas()).isEqualTo(1);
+        verify(sesiones).guardar(argThat(sesion ->
+                sesion.estado() == Sesion.EstadoSesion.DISPUTADA
+                        && sesion.estadoPrevioDisputa() == Sesion.EstadoSesion.EXPIRADA));
+        verify(reportes).guardar(argThat(reporte ->
+                reporte.automatico()
+                        && reporte.autor() == null
+                        && reporte.estado() == Reporte.EstadoReporte.ABIERTO
+                        && reporte.sesion().estado() == Sesion.EstadoSesion.DISPUTADA));
+    }
+
     private SesionesService servicio(
             RepositorioSesion sesiones,
             RepositorioBilletera billeteras,
