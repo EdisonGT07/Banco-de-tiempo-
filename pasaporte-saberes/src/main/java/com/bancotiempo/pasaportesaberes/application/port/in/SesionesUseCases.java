@@ -23,6 +23,12 @@ public interface SesionesUseCases {
 
     Reporte reportarProblema(ReportarProblema solicitud);
 
+    Sesion reportarInasistencia(Long actorId, Long sesionId, Sesion.Inasistente inasistente);
+
+    List<Sesion> consultarDisponibilidadPrioritaria(Long personaId);
+
+    Reporte revisarReporte(RevisionReporte solicitud);
+
     enum RolParticipacion {
         APRENDIZ,
         TUTOR
@@ -34,8 +40,19 @@ public interface SesionesUseCases {
             String nombreParticipante,
             RolParticipacion rol,
             BigDecimal duracionHoras,
-            OffsetDateTime iniciaEn
+            OffsetDateTime iniciaEn,
+            boolean parcial
     ) {
+        public HistorialSesion(
+                Long sesionId,
+                String habilidad,
+                String nombreParticipante,
+                RolParticipacion rol,
+                BigDecimal duracionHoras,
+                OffsetDateTime iniciaEn
+        ) {
+            this(sesionId, habilidad, nombreParticipante, rol, duracionHoras, iniciaEn, false);
+        }
     }
 
     record Handshake(Evidencia evidencia, String token, String codigoCorto) {
@@ -63,5 +80,14 @@ public interface SesionesUseCases {
     }
 
     record ReportarProblema(Long autorId, Long sesionId, String motivo) {
+    }
+
+    record RevisionReporte(
+            Long administradorId,
+            Long reporteId,
+            Reporte.Resolucion resolucion,
+            BigDecimal horasReconocidas,
+            String motivo
+    ) {
     }
 }

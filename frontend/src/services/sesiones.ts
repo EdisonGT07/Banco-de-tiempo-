@@ -6,13 +6,34 @@ export interface Sesion {
   tutorId: number
   aprendizId: number | null
   iniciaEn: string
-  lugarOEnlace: string
+  lugarOEnlace: string | null
   estado: string
   finConfirmacionTutor: string | null
   finConfirmacionAprendiz: string | null
   inasistente: string | null
   version: number
   creadaEn: string
+  canceladaEn: string | null
+  canceladaPorId: number | null
+  inasistenciaReportadaEn: string | null
+  estadoPrevioDisputa: string | null
+  prioritaria: boolean
+  sesionOrigenId: number | null
+  resueltoPorAdminId: number | null
+}
+
+export interface SesionPrioritaria {
+  id: number
+  sesionOrigenId: number
+  ofertaId: number
+  tutorId: number
+  nombreTutor: string
+  habilidad: string
+  descripcion: string
+  duracionHoras: number
+  modalidad: 'PRESENCIAL' | 'VIRTUAL'
+  iniciaEn: string
+  lugarOEnlace: string | null
 }
 
 export interface HistorialSesion {
@@ -22,6 +43,7 @@ export interface HistorialSesion {
   rol: 'APRENDIZ' | 'TUTOR'
   duracionHoras: number
   iniciaEn: string
+  parcial: boolean
 }
 
 export interface Handshake {
@@ -39,10 +61,24 @@ export interface Reporte {
   motivo: string
   estado: string
   creadoEn: string
+  resolucion: ResolucionReporte | null
+  motivoResolucion: string | null
+  horasReconocidas: number | null
+  resueltoEn: string | null
 }
+
+export type ResolucionReporte =
+  | 'COMPLETAR'
+  | 'CANCELAR_LIBERAR'
+  | 'AJUSTAR_HORAS'
+  | 'DESCARTAR_REANUDAR'
 
 export function consultarHistorial(): Promise<HistorialSesion[]> {
   return apiRequest<HistorialSesion[]>('/sesiones/me/historial')
+}
+
+export function consultarDisponibilidadPrioritaria(): Promise<SesionPrioritaria[]> {
+  return apiRequest<SesionPrioritaria[]>('/sesiones/disponibilidad-prioritaria')
 }
 
 export function inscribirseSesion(sesionId: number): Promise<Sesion> {
@@ -68,22 +104,35 @@ export function reportarProblema(sesionId: number, motivo: string): Promise<Repo
   })
 }
 
-export interface ConfirmarHandshakeInput {
-  token: string
-  codigoCorto: string
+export function reportarInasistencia(
+  sesionId: number,
+  inasistente: 'TUTOR' | 'APRENDIZ',
+): Promise<Sesion> {
+  return apiRequest<Sesion>(`/sesiones/${sesionId}/inasistencias`, {
+    method: 'POST',
+    body: JSON.stringify({ inasistente }),
+  })
+}
+
+interface ConfirmarHandshakeMetadata {
   latitud?: number
   longitud?: number
   consienteEvidencia: boolean
   foto?: File
 }
 
+export type ConfirmarHandshakeInput = ConfirmarHandshakeMetadata & (
+  | { token: string; codigoCorto?: never }
+  | { token?: never; codigoCorto: string }
+)
+
 export function confirmarHandshake(
   sesionId: number,
   datos: ConfirmarHandshakeInput,
 ): Promise<Sesion> {
   const solicitud = {
-    token: datos.token,
-    codigoCorto: datos.codigoCorto,
+    token: datos.token ?? null,
+    codigoCorto: datos.codigoCorto ?? null,
     latitud: datos.latitud ?? null,
     longitud: datos.longitud ?? null,
     consienteEvidencia: datos.consienteEvidencia,

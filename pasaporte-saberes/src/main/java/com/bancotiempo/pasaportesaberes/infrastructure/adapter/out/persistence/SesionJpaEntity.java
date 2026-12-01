@@ -53,6 +53,28 @@ public class SesionJpaEntity {
     @Column(name = "creada_en", nullable = false)
     private OffsetDateTime creadaEn;
 
+    @Column(name = "cancelada_en")
+    private OffsetDateTime canceladaEn;
+
+    @Column(name = "cancelada_por_id")
+    private Long canceladaPorId;
+
+    @Column(name = "inasistencia_reportada_en")
+    private OffsetDateTime inasistenciaReportadaEn;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "estado_previo_disputa", length = 24)
+    private Sesion.EstadoSesion estadoPrevioDisputa;
+
+    @Column(name = "prioritaria", nullable = false)
+    private Boolean prioritaria;
+
+    @Column(name = "sesion_origen_id")
+    private Long sesionOrigenId;
+
+    @Column(name = "resuelto_por_admin_id")
+    private Long resueltoPorAdminId;
+
     protected SesionJpaEntity() {
     }
 
@@ -134,5 +156,61 @@ public class SesionJpaEntity {
 
     public void setCreadaEn(OffsetDateTime creadaEn) {
         this.creadaEn = creadaEn;
+    }
+
+    public OffsetDateTime getCanceladaEn() {
+        return canceladaEn;
+    }
+
+    public void setCanceladaEn(OffsetDateTime canceladaEn) {
+        this.canceladaEn = canceladaEn;
+    }
+
+    public Long getCanceladaPorId() {
+        return canceladaPorId;
+    }
+
+    public void setCanceladaPorId(Long canceladaPorId) {
+        this.canceladaPorId = canceladaPorId;
+    }
+
+    public OffsetDateTime getInasistenciaReportadaEn() {
+        return inasistenciaReportadaEn;
+    }
+
+    public void setInasistenciaReportadaEn(OffsetDateTime inasistenciaReportadaEn) {
+        this.inasistenciaReportadaEn = inasistenciaReportadaEn;
+    }
+
+    public Sesion.EstadoSesion getEstadoPrevioDisputa() {
+        return estadoPrevioDisputa;
+    }
+
+    public void setEstadoPrevioDisputa(Sesion.EstadoSesion estadoPrevioDisputa) {
+        this.estadoPrevioDisputa = estadoPrevioDisputa;
+    }
+
+    public boolean isPrioritaria() {
+        return Boolean.TRUE.equals(prioritaria);
+    }
+
+    public void setPrioritaria(Boolean prioritaria) {
+        this.prioritaria = prioritaria;
+    }
+
+    public Long getSesionOrigenId() {
+        return sesionOrigenId;
+    }
+
+    public void setSesionOrigenId(Long sesionOrigenId) {
+        this.sesionOrigenId = sesionOrigenId;
+    }
+
+    public Long getResueltoPorAdminId() {
+        return resueltoPorAdminId;
+    }
+
+    public void setResueltoPorAdminId(Long resueltoPorAdminId) {
+        this.resueltoPorAdminId = resueltoPorAdminId;
     }
 }

@@ -22,6 +22,7 @@ import com.bancotiempo.pasaportesaberes.domain.model.Resena;
 import com.bancotiempo.pasaportesaberes.domain.model.Sesion;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -152,50 +153,80 @@ public final class PasaporteService implements PasaporteUseCases {
                     "Solo una sesión completada puede actualizar el pasaporte");
         }
         unidadDeTrabajo.ejecutar(() -> {
-            Persona tutor = sesionCompletada.oferta().tutor();
-            Long habilidadId = sesionCompletada.oferta().habilidad().id();
-            Credencial existente = credenciales.buscarPorPersonaYHabilidad(
-                    tutor.getId(), habilidadId).orElse(null);
-            BigDecimal horasPrevias = existente == null
-                    ? BigDecimal.ZERO.setScale(2)
-                    : existente.horasEnsenadas();
-            BigDecimal horas = horasPrevias.add(
-                    sesionCompletada.oferta().duracionHoras());
-            List<Resena> recibidas = resenas.listarRecibidasPorTutor(tutor.getId());
-            OffsetDateTime ahora = reloj.ahora();
-            String codigo = existente == null
-                    ? validarCodigo(codigos.generar())
-                    : existente.codigoVerificacion();
-            Credencial calculadora = existente == null
-                    ? new Credencial(
-                    null,
-                    tutor,
-                    sesionCompletada.oferta().habilidad(),
-                    horas,
-                    null,
-                    codigo,
-                    firmador.firmar(tutor.getId(), habilidadId, horas, null, codigo, ahora),
-                    ahora,
-                    0
-            )
-                    : existente;
-            BigDecimal rating = calculadora.calcularRatingPonderado(recibidas);
-            String firma = firmador.firmar(
-                    tutor.getId(),
-                    habilidadId,
-                    horas,
-                    rating,
-                    codigo,
-                    ahora
+            actualizarCredencialEnUnidad(
+                    sesionCompletada,
+                    sesionCompletada.oferta().duracionHoras()
             );
-            Credencial actualizada = existente == null
-                    ? new Credencial(null, tutor, sesionCompletada.oferta().habilidad(),
-                    horas, rating, codigo, firma, ahora, 0)
-                    : existente.actualizarEstadisticas(horas, rating, firma, ahora);
-            credenciales.guardar(actualizada);
-            calcularRangosEnUnidad(tutor.getId());
+            calcularRangosEnUnidad(sesionCompletada.oferta().tutor().getId());
             return null;
         });
+    }
+
+    @Override
+    public void actualizarCredencialPorResolucion(Sesion sesionResuelta, BigDecimal horas) {
+        if (sesionResuelta == null
+                || sesionResuelta.estado() != Sesion.EstadoSesion.RESUELTA
+                || horas == null
+                || horas.signum() <= 0
+                || horas.compareTo(sesionResuelta.oferta().duracionHoras()) > 0) {
+            throw error(ErrorAplicacionException.Codigo.VALIDACION,
+                    "La resolución debe reconocer horas positivas dentro de la reserva");
+        }
+        try {
+            horas.setScale(2, RoundingMode.UNNECESSARY);
+        } catch (ArithmeticException exception) {
+            throw error(ErrorAplicacionException.Codigo.VALIDACION,
+                    "Las horas reconocidas deben tener máximo dos decimales");
+        }
+        unidadDeTrabajo.ejecutar(() -> {
+            actualizarCredencialEnUnidad(sesionResuelta, horas);
+            calcularRangosEnUnidad(sesionResuelta.oferta().tutor().getId());
+            calcularRangosEnUnidad(sesionResuelta.aprendiz().getId());
+            return null;
+        });
+    }
+
+    private void actualizarCredencialEnUnidad(Sesion sesion, BigDecimal horasAcreditadas) {
+        Persona tutor = sesion.oferta().tutor();
+        Long habilidadId = sesion.oferta().habilidad().id();
+        Credencial existente = credenciales.buscarPorPersonaYHabilidad(
+                tutor.getId(), habilidadId).orElse(null);
+        BigDecimal horasPrevias = existente == null
+                ? BigDecimal.ZERO.setScale(2)
+                : existente.horasEnsenadas();
+        BigDecimal horas = horasPrevias.add(horasAcreditadas);
+        List<Resena> recibidas = resenas.listarRecibidasPorTutor(tutor.getId());
+        OffsetDateTime ahora = reloj.ahora();
+        String codigo = existente == null
+                ? validarCodigo(codigos.generar())
+                : existente.codigoVerificacion();
+        Credencial calculadora = existente == null
+                ? new Credencial(
+                null,
+                tutor,
+                sesion.oferta().habilidad(),
+                horas,
+                null,
+                codigo,
+                firmador.firmar(tutor.getId(), habilidadId, horas, null, codigo, ahora),
+                ahora,
+                0
+        )
+                : existente;
+        BigDecimal rating = calculadora.calcularRatingPonderado(recibidas);
+        String firma = firmador.firmar(
+                tutor.getId(),
+                habilidadId,
+                horas,
+                rating,
+                codigo,
+                ahora
+        );
+        Credencial actualizada = existente == null
+                ? new Credencial(null, tutor, sesion.oferta().habilidad(),
+                horas, rating, codigo, firma, ahora, 0)
+                : existente.actualizarEstadisticas(horas, rating, firma, ahora);
+        credenciales.guardar(actualizada);
     }
 
     @Override

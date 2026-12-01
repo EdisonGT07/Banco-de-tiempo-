@@ -24,11 +24,19 @@ public class ConsultasPasaporteJpa implements ConsultasPasaporte {
         Objects.requireNonNull(personaId, "La persona es obligatoria");
         Objects.requireNonNull(escala, "La escala de rango es obligatoria");
         Object[] datos = (Object[]) entityManager.createNativeQuery("""
-                        SELECT COALESCE(SUM(o.duracion_horas), 0),
+                        SELECT COALESCE(SUM(CASE
+                                   WHEN s.estado = 'RESUELTA' THEN r.horas_reconocidas
+                                   ELSE o.duracion_horas
+                               END), 0),
                                COUNT(DISTINCT o.habilidad_id)
                         FROM sesion s
                         JOIN oferta o ON o.id = s.oferta_id
-                        WHERE s.estado = 'COMPLETADA'
+                        LEFT JOIN reporte r ON r.sesion_id = s.id
+                            AND r.estado = 'RESUELTO'
+                            AND r.resolucion = 'AJUSTAR_HORAS'
+                            AND r.horas_reconocidas > 0
+                        WHERE (s.estado = 'COMPLETADA'
+                               OR s.estado = 'RESUELTA' AND r.id IS NOT NULL)
                           AND (
                             (:escala = 'ENSENANZA' AND o.tutor_id = :personaId)
                             OR
@@ -96,8 +104,13 @@ public class ConsultasPasaporteJpa implements ConsultasPasaporte {
                         SELECT COUNT(DISTINCT s.aprendiz_id)
                         FROM sesion s
                         JOIN oferta o ON o.id = s.oferta_id
+                        LEFT JOIN reporte r ON r.sesion_id = s.id
+                            AND r.estado = 'RESUELTO'
+                            AND r.resolucion = 'AJUSTAR_HORAS'
+                            AND r.horas_reconocidas > 0
                         WHERE o.tutor_id = :personaId
-                          AND s.estado = 'COMPLETADA'
+                          AND (s.estado = 'COMPLETADA'
+                               OR s.estado = 'RESUELTA' AND r.id IS NOT NULL)
                         """)
                 .setParameter("personaId", personaId)
                 .getSingleResult();
@@ -109,7 +122,7 @@ public class ConsultasPasaporteJpa implements ConsultasPasaporte {
                         SELECT COALESCE(
                             ROUND(
                                 SUM(CASE
-                                    WHEN s.estado = 'COMPLETADA'
+                                    WHEN s.estado IN ('COMPLETADA', 'RESUELTA')
                                       OR s.estado = 'NO_ASISTIO'
                                          AND s.inasistente IS DISTINCT FROM :inasistente
                                     THEN 1.0
@@ -122,7 +135,12 @@ public class ConsultasPasaporteJpa implements ConsultasPasaporte {
                         )
                         FROM sesion s
                         JOIN oferta o ON o.id = s.oferta_id
-                        WHERE s.estado IN ('COMPLETADA', 'NO_ASISTIO')
+                        LEFT JOIN reporte r ON r.sesion_id = s.id
+                            AND r.estado = 'RESUELTO'
+                            AND r.resolucion = 'AJUSTAR_HORAS'
+                            AND r.horas_reconocidas > 0
+                        WHERE (s.estado IN ('COMPLETADA', 'NO_ASISTIO')
+                               OR s.estado = 'RESUELTA' AND r.id IS NOT NULL)
                           AND (
                             (:escala = 'ENSENANZA' AND o.tutor_id = :personaId)
                             OR

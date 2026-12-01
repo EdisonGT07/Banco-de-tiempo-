@@ -2,9 +2,9 @@ package com.bancotiempo.pasaportesaberes.application.service;
 
 import com.bancotiempo.pasaportesaberes.application.ErrorAplicacionException;
 import com.bancotiempo.pasaportesaberes.application.port.in.AdministracionUseCases;
+import com.bancotiempo.pasaportesaberes.application.port.in.SesionesUseCases;
 import com.bancotiempo.pasaportesaberes.application.port.out.ConsultasImpacto;
 import com.bancotiempo.pasaportesaberes.application.port.out.DesbloqueadorPersona;
-import com.bancotiempo.pasaportesaberes.application.port.out.RepositorioReporte;
 import com.bancotiempo.pasaportesaberes.application.port.out.RepositorioUsuario;
 import com.bancotiempo.pasaportesaberes.application.port.out.UnidadDeTrabajo;
 import com.bancotiempo.pasaportesaberes.domain.model.Administrador;
@@ -15,23 +15,23 @@ import java.util.Objects;
 
 public final class AdministracionService implements AdministracionUseCases {
     private final RepositorioUsuario usuarios;
-    private final RepositorioReporte reportes;
     private final ConsultasImpacto consultasImpacto;
     private final DesbloqueadorPersona desbloqueador;
     private final UnidadDeTrabajo unidadDeTrabajo;
+    private final SesionesUseCases sesiones;
 
     public AdministracionService(
             RepositorioUsuario usuarios,
-            RepositorioReporte reportes,
             ConsultasImpacto consultasImpacto,
             DesbloqueadorPersona desbloqueador,
-            UnidadDeTrabajo unidadDeTrabajo
+            UnidadDeTrabajo unidadDeTrabajo,
+            SesionesUseCases sesiones
     ) {
         this.usuarios = Objects.requireNonNull(usuarios);
-        this.reportes = Objects.requireNonNull(reportes);
         this.consultasImpacto = Objects.requireNonNull(consultasImpacto);
         this.desbloqueador = Objects.requireNonNull(desbloqueador);
         this.unidadDeTrabajo = Objects.requireNonNull(unidadDeTrabajo);
+        this.sesiones = Objects.requireNonNull(sesiones);
     }
 
     @Override
@@ -44,24 +44,8 @@ public final class AdministracionService implements AdministracionUseCases {
     }
 
     @Override
-    public Reporte revisarReporte(RevisionReporte solicitud) {
-        if (solicitud == null || solicitud.administradorId() == null
-                || solicitud.reporteId() == null) {
-            throw error(ErrorAplicacionException.Codigo.VALIDACION,
-                    "El administrador y el reporte son obligatorios");
-        }
-        return unidadDeTrabajo.ejecutar(() -> {
-            Administrador administrador = buscarAdministrador(solicitud.administradorId());
-            Reporte reporte = reportes.buscarPorId(solicitud.reporteId())
-                    .orElseThrow(() -> noEncontrado("No se encontró el reporte"));
-            if (reporte.estado() == Reporte.EstadoReporte.ABIERTO) {
-                reporte = reporte.iniciarRevision(administrador);
-            }
-            Reporte cerrado = solicitud.resolver()
-                    ? reporte.resolver(administrador)
-                    : reporte.descartar(administrador);
-            return reportes.guardar(cerrado);
-        });
+    public Reporte revisarReporte(SesionesUseCases.RevisionReporte solicitud) {
+        return sesiones.revisarReporte(solicitud);
     }
 
     @Override

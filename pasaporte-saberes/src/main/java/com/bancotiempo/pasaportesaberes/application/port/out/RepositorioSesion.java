@@ -2,6 +2,7 @@ package com.bancotiempo.pasaportesaberes.application.port.out;
 
 import com.bancotiempo.pasaportesaberes.domain.model.Sesion;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -13,6 +14,14 @@ public interface RepositorioSesion {
     List<Sesion> listarPorPersona(Long personaId);
 
     List<Sesion> listarCompletadasPorTutor(Long tutorId);
+
+    List<Sesion> listarDisponibilidadPrioritaria(OffsetDateTime ahora, Long personaId);
+
+    List<OffsetDateTime> listarInasistenciasEnVentana(
+            Long personaId,
+            OffsetDateTime desde,
+            OffsetDateTime hasta
+    );
 
     Sesion guardar(Sesion sesion);
 }

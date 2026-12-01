@@ -47,6 +47,14 @@ public class RepositorioUsuarioJpa implements RepositorioUsuario {
     }
 
     @Override
+    public Optional<Persona> bloquearPersonaPorId(Long id) {
+        return usuarios.findByIdForUpdate(id)
+                .map(this::aDominio)
+                .filter(Persona.class::isInstance)
+                .map(Persona.class::cast);
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public Optional<Usuario> buscarPorCorreo(String correo) {
         return usuarios.findByCorreo(correo).map(this::aDominio);

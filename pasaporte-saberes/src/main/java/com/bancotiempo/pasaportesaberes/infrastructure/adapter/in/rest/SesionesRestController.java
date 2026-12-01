@@ -1,9 +1,11 @@
 package com.bancotiempo.pasaportesaberes.infrastructure.adapter.in.rest;
 
 import com.bancotiempo.pasaportesaberes.application.port.in.SesionesUseCases;
+import com.bancotiempo.pasaportesaberes.domain.model.Sesion;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -38,6 +40,17 @@ public class SesionesRestController {
     ) {
         return sesiones.consultarHistorial(IdentidadAutenticada.usuarioId(jwt)).stream()
                 .map(RespuestasApi::historialSesion)
+                .toList();
+    }
+
+    @GetMapping("/disponibilidad-prioritaria")
+    public List<RespuestasApi.SesionPrioritariaResponse> disponibilidadPrioritaria(
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        return sesiones.consultarDisponibilidadPrioritaria(
+                        IdentidadAutenticada.usuarioId(jwt))
+                .stream()
+                .map(RespuestasApi::sesionPrioritaria)
                 .toList();
     }
 
@@ -134,6 +147,19 @@ public class SesionesRestController {
         ));
     }
 
+    @PostMapping("/{sesionId}/inasistencias")
+    public RespuestasApi.SesionResponse reportarInasistencia(
+            @PathVariable Long sesionId,
+            @Valid @RequestBody InasistenciaRequest request,
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        return RespuestasApi.sesion(sesiones.reportarInasistencia(
+                IdentidadAutenticada.usuarioId(jwt),
+                sesionId,
+                request.inasistente()
+        ));
+    }
+
     public record ConfirmarHandshakeRequest(
             String token,
             String codigoCorto,
@@ -144,5 +170,8 @@ public class SesionesRestController {
     }
 
     public record ReportarProblemaRequest(@NotBlank String motivo) {
+    }
+
+    public record InasistenciaRequest(@NotNull Sesion.Inasistente inasistente) {
     }
 }

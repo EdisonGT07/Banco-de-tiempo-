@@ -34,6 +34,7 @@ import static org.mockito.Mockito.when;
 class SesionesServiceHistorialTest {
     private final RepositorioUsuario usuarios = mock(RepositorioUsuario.class);
     private final RepositorioSesion sesiones = mock(RepositorioSesion.class);
+    private final RepositorioReporte reportes = mock(RepositorioReporte.class);
     private final SesionesService servicio = new SesionesService(
             usuarios,
             mock(RepositorioOferta.class),
@@ -41,7 +42,7 @@ class SesionesServiceHistorialTest {
             mock(RepositorioBilletera.class),
             mock(RepositorioTransaccion.class),
             mock(RepositorioEvidencia.class),
-            mock(RepositorioReporte.class),
+            reportes,
             mock(GeneradorToken.class),
             mock(AlmacenEvidencias.class),
             mock(PoliticaTope.class),
@@ -62,7 +63,7 @@ class SesionesServiceHistorialTest {
     }
 
     @Test
-    void devuelveSoloClasesCompletadasEnOrdenRecienteYConElRolCorrecto() {
+    void devuelveClasesCompletadasYAjustesParcialesEnOrdenYConHorasReconocidas() {
         Persona persona = persona(42L, "Ada");
         Persona tutora = persona(17L, "Lucía");
         Persona aprendiz = persona(23L, "Mateo");
@@ -87,22 +88,55 @@ class SesionesServiceHistorialTest {
                 OffsetDateTime.parse("2026-03-10T15:00:00Z"),
                 Sesion.EstadoSesion.RESERVADA
         );
+        Sesion parcial = sesion(
+                4L,
+                tutora,
+                persona,
+                OffsetDateTime.parse("2026-03-10T15:00:00Z"),
+                Sesion.EstadoSesion.RESUELTA
+        );
         when(usuarios.buscarPorId(42L)).thenReturn(Optional.of(persona));
         when(sesiones.listarPorPersona(42L))
-                .thenReturn(List.of(aprendida, pendiente, ensenada));
+                .thenReturn(List.of(aprendida, pendiente, ensenada, parcial));
+        when(reportes.buscarHorasReconocidasPorSesion(4L))
+                .thenReturn(Optional.of(new BigDecimal("0.40")));
 
         var historial = servicio.consultarHistorial(42L);
 
-        assertThat(historial).hasSize(2);
+        assertThat(historial).hasSize(3);
         assertThat(historial)
                 .extracting(SesionesUseCases.HistorialSesion::sesionId)
-                .containsExactly(2L, 1L);
+                .containsExactly(4L, 2L, 1L);
+        assertThat(historial.get(0).duracionHoras()).isEqualByComparingTo("0.40");
+        assertThat(historial.get(0).parcial()).isTrue();
         assertThat(historial.get(0).rol())
-                .isEqualTo(SesionesUseCases.RolParticipacion.TUTOR);
-        assertThat(historial.get(0).nombreParticipante()).isEqualTo("Mateo");
-        assertThat(historial.get(1).rol())
                 .isEqualTo(SesionesUseCases.RolParticipacion.APRENDIZ);
-        assertThat(historial.get(1).nombreParticipante()).isEqualTo("Lucía");
+        assertThat(historial.get(0).nombreParticipante()).isEqualTo("Lucía");
+        assertThat(historial.get(1).rol())
+                .isEqualTo(SesionesUseCases.RolParticipacion.TUTOR);
+        assertThat(historial.get(1).nombreParticipante()).isEqualTo("Mateo");
+        assertThat(historial.get(1).parcial()).isFalse();
+        assertThat(historial.get(2).rol())
+                .isEqualTo(SesionesUseCases.RolParticipacion.APRENDIZ);
+        assertThat(historial.get(2).nombreParticipante()).isEqualTo("Lucía");
+    }
+
+    @Test
+    void omiteUnaResolucionParcialSinHorasReconocidas() {
+        Persona persona = persona(42L, "Ada");
+        Sesion parcial = sesion(
+                4L,
+                persona(17L, "Lucía"),
+                persona,
+                OffsetDateTime.parse("2026-03-10T15:00:00Z"),
+                Sesion.EstadoSesion.RESUELTA
+        );
+        when(usuarios.buscarPorId(42L)).thenReturn(Optional.of(persona));
+        when(sesiones.listarPorPersona(42L)).thenReturn(List.of(parcial));
+        when(reportes.buscarHorasReconocidasPorSesion(4L))
+                .thenReturn(Optional.of(BigDecimal.ZERO));
+
+        assertThat(servicio.consultarHistorial(42L)).isEmpty();
     }
 
     private static Sesion sesion(
@@ -112,6 +146,15 @@ class SesionesServiceHistorialTest {
             OffsetDateTime iniciaEn,
             Sesion.EstadoSesion estado
     ) {
+        if (estado == Sesion.EstadoSesion.RESUELTA) {
+            return sesion(
+                    id,
+                    tutora,
+                    aprendiz,
+                    iniciaEn,
+                    Sesion.EstadoSesion.RESERVADA
+            ).disputar(aprendiz).resolverParcialmente(88L);
+        }
         Oferta oferta = new Oferta(
                 id,
                 tutora,

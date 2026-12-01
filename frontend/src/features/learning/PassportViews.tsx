@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import type { FormEvent } from 'react'
 import { Download, FileBadge } from 'lucide-react'
 import { useAuth } from '../../auth/useAuth'
 import {
@@ -13,6 +14,7 @@ import {
   revisarReporte,
 } from '../../services/administracion'
 import type { PanelImpacto } from '../../services/administracion'
+import type { ResolucionReporte } from '../../services/sesiones'
 import { Alerta, EstadoVacio } from '../../components/ui'
 
 /* ============================================================
@@ -164,6 +166,10 @@ export function VistaAdministracion() {
   const { perfil } = useAuth()
   const [panel, setPanel] = useState<PanelImpacto | null>(null)
   const [reporteId, setReporteId] = useState('')
+  const [resolucion, setResolucion] =
+    useState<ResolucionReporte>('CANCELAR_LIBERAR')
+  const [horasReconocidas, setHorasReconocidas] = useState('')
+  const [motivoResolucion, setMotivoResolucion] = useState('')
   const [personaId, setPersonaId] = useState('')
   const [exito, setExito] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -198,6 +204,21 @@ export function VistaAdministracion() {
     }
   }
 
+  async function enviarResolucion(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    await ejecutarAccion(
+      () => revisarReporte(
+        Number(reporteId),
+        resolucion,
+        motivoResolucion.trim(),
+        resolucion === 'AJUSTAR_HORAS'
+          ? Number(horasReconocidas)
+          : undefined,
+      ),
+      'La decisión administrativa quedó registrada.',
+    )
+  }
+
   if (perfil?.tipoCuenta !== 'ADMIN') {
     return (
       <section className="dominio-vista">
@@ -230,44 +251,108 @@ export function VistaAdministracion() {
       )}
 
       <div className="grilla-2" style={{ marginTop: 'var(--esp-6)' }}>
-        <div className="panel">
-          <h3>Revisión de reporte</h3>
+        <form
+          className="panel"
+          aria-labelledby="revision-reporte-titulo"
+          onSubmit={enviarResolucion}
+        >
+          <h3 id="revision-reporte-titulo">Revisión de reporte</h3>
           <div className="campo" style={{ marginBottom: 'var(--esp-4)' }}>
             <label className="campo-etiqueta" htmlFor="reporte-id">ID del reporte</label>
             <input
               id="reporte-id"
+              name="reporteId"
               type="number"
               min="1"
+              required
               value={reporteId}
               onChange={(e) => setReporteId(e.target.value)}
               inputMode="numeric"
             />
           </div>
-          <div style={{ display: 'flex', gap: 'var(--esp-3)' }}>
-            <button
-              className="btn btn-primario"
-              type="button"
-              disabled={procesando || !reporteId}
-              onClick={() => void ejecutarAccion(
-                () => revisarReporte(Number(reporteId), true),
-                'Reporte resuelto.',
-              )}
-            >
-              Resolver
-            </button>
-            <button
-              className="btn btn-peligro"
-              type="button"
-              disabled={procesando || !reporteId}
-              onClick={() => void ejecutarAccion(
-                () => revisarReporte(Number(reporteId), false),
-                'Reporte rechazado.',
-              )}
-            >
-              Rechazar
-            </button>
+          <fieldset>
+            <legend>Decisión</legend>
+            <label>
+              <input
+                type="radio"
+                name="resolucion"
+                value="COMPLETAR"
+                checked={resolucion === 'COMPLETAR'}
+                onChange={() => setResolucion('COMPLETAR')}
+              />
+              Completar y liquidar todas las horas
+            </label>
+            <label>
+              <input
+                type="radio"
+                name="resolucion"
+                value="CANCELAR_LIBERAR"
+                checked={resolucion === 'CANCELAR_LIBERAR'}
+                onChange={() => setResolucion('CANCELAR_LIBERAR')}
+              />
+              Cancelar y devolver las horas al aprendiz
+            </label>
+            <label>
+              <input
+                type="radio"
+                name="resolucion"
+                value="AJUSTAR_HORAS"
+                checked={resolucion === 'AJUSTAR_HORAS'}
+                onChange={() => setResolucion('AJUSTAR_HORAS')}
+              />
+              Ajustar parcialmente las horas
+            </label>
+            <label>
+              <input
+                type="radio"
+                name="resolucion"
+                value="DESCARTAR_REANUDAR"
+                checked={resolucion === 'DESCARTAR_REANUDAR'}
+                onChange={() => setResolucion('DESCARTAR_REANUDAR')}
+              />
+              Descartar reporte y reanudar la sesión
+            </label>
+          </fieldset>
+          {resolucion === 'AJUSTAR_HORAS' && (
+            <div className="campo" style={{ marginTop: 'var(--esp-4)' }}>
+              <label className="campo-etiqueta" htmlFor="horas-reconocidas">
+                Horas reconocidas al destino de la oferta
+              </label>
+              <input
+                id="horas-reconocidas"
+                name="horasReconocidas"
+                type="number"
+                min="0"
+                step="0.01"
+                required
+                value={horasReconocidas}
+                onChange={(event) => setHorasReconocidas(event.target.value)}
+                inputMode="decimal"
+              />
+              <small>El valor no puede superar las horas reservadas para la sesión.</small>
+            </div>
+          )}
+          <div className="campo" style={{ marginTop: 'var(--esp-4)' }}>
+            <label className="campo-etiqueta" htmlFor="motivo-resolucion">
+              Motivo de la decisión
+            </label>
+            <textarea
+              id="motivo-resolucion"
+              name="motivoResolucion"
+              rows={4}
+              required
+              value={motivoResolucion}
+              onChange={(event) => setMotivoResolucion(event.target.value)}
+            />
           </div>
-        </div>
+          <button
+            className="btn btn-primario"
+            type="submit"
+            disabled={procesando}
+          >
+            Aplicar decisión
+          </button>
+        </form>
 
         <div className="panel">
           <h3>Desbloquear persona</h3>

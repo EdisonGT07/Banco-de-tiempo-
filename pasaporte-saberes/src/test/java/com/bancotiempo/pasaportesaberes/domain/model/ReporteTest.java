@@ -50,23 +50,52 @@ class ReporteTest {
     @Test
     void reportePasaDeAbiertoARevisionYAEstadoFinal() {
         Reporte enRevision = reporte.iniciarRevision(revisor);
-        Reporte resuelto = enRevision.resolver(revisor);
+        Sesion sesionCompleta = reporte.sesion()
+                .completarPorAdministrador(revisor.getId());
+        Reporte resuelto = enRevision.resolver(
+                revisor,
+                Reporte.Resolucion.COMPLETAR,
+                null,
+                "Se verificó la sesión.",
+                ahora,
+                sesionCompleta
+        );
 
         assertThat(enRevision.estado()).isEqualTo(Reporte.EstadoReporte.EN_REVISION);
         assertThat(enRevision.revisor()).isSameAs(revisor);
         assertThat(resuelto.estado()).isEqualTo(Reporte.EstadoReporte.RESUELTO);
         assertThat(reporte.estado()).isEqualTo(Reporte.EstadoReporte.ABIERTO);
-        assertThatThrownBy(() -> enRevision.descartar(administrador(5L)))
+        assertThatThrownBy(() -> enRevision.descartar(
+                administrador(5L),
+                "Motivo",
+                ahora,
+                reporte.sesion().restaurarEstadoPrevioDisputa()
+        ))
                 .isInstanceOf(ReporteInvalidoException.class);
     }
 
     @Test
     void soloUnReporteEnRevisionPuedeDescartarse() {
         Reporte enRevision = reporte.iniciarRevision(revisor);
-        Reporte descartado = enRevision.descartar(revisor);
+        Sesion sesionReanudada = reporte.sesion().restaurarEstadoPrevioDisputa();
+        Reporte descartado = enRevision.descartar(
+                revisor,
+                "El reporte no se confirmó.",
+                ahora,
+                sesionReanudada
+        );
 
         assertThat(descartado.estado()).isEqualTo(Reporte.EstadoReporte.DESCARTADO);
-        assertThatThrownBy(() -> reporte.resolver(revisor))
+        assertThat(descartado.resolucion())
+                .isEqualTo(Reporte.Resolucion.DESCARTAR_REANUDAR);
+        assertThatThrownBy(() -> reporte.resolver(
+                revisor,
+                Reporte.Resolucion.COMPLETAR,
+                null,
+                "Motivo",
+                ahora,
+                reporte.sesion().completarPorAdministrador(revisor.getId())
+        ))
                 .isInstanceOf(ReporteInvalidoException.class);
         assertThatThrownBy(() -> reporte.iniciarRevision(null))
                 .isInstanceOf(ReporteInvalidoException.class);
@@ -81,7 +110,7 @@ class ReporteTest {
                 estado == Sesion.EstadoSesion.COMPLETADA ? ahora : null;
         OffsetDateTime confirmacionAprendiz =
                 estado == Sesion.EstadoSesion.COMPLETADA ? ahora : null;
-        return new Sesion(
+        Sesion sesion = new Sesion(
                 10L,
                 new Oferta(
                         20L,
@@ -99,13 +128,18 @@ class ReporteTest {
                 aprendiz,
                 ahora,
                 null,
-                estado,
+                estado == Sesion.EstadoSesion.DISPUTADA
+                        ? Sesion.EstadoSesion.RESERVADA
+                        : estado,
                 confirmacionTutor,
                 confirmacionAprendiz,
                 null,
                 0,
                 ahora
         );
+        return estado == Sesion.EstadoSesion.DISPUTADA
+                ? sesion.disputar(aprendiz)
+                : sesion;
     }
 
     private Persona persona(Long id) {

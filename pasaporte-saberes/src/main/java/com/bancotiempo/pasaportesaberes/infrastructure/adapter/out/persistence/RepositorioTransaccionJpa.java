@@ -69,6 +69,9 @@ public class RepositorioTransaccionJpa implements RepositorioTransaccion {
                 transaccion.sesion() == null ? null : transaccion.sesion().id());
         entidad.setClaveIdempotencia(transaccion.claveIdempotencia());
         entidad.setCreadaEn(transaccion.creadaEn());
+        entidad.setReporteId(transaccion.reporteId());
+        entidad.setAdministradorId(transaccion.administradorId());
+        entidad.setMotivoAuditoria(transaccion.motivoAuditoria());
         TransaccionJpaEntity guardada = transacciones.saveAndFlush(entidad);
         return new Transaccion(
                 guardada.getId(),
@@ -78,7 +81,10 @@ public class RepositorioTransaccionJpa implements RepositorioTransaccion {
                 transaccion.billeteraDestino(),
                 transaccion.sesion(),
                 transaccion.claveIdempotencia(),
-                transaccion.creadaEn()
+                transaccion.creadaEn(),
+                transaccion.reporteId(),
+                transaccion.administradorId(),
+                transaccion.motivoAuditoria()
         );
     }
 
@@ -102,7 +108,10 @@ public class RepositorioTransaccionJpa implements RepositorioTransaccion {
                 destino,
                 sesion,
                 entidad.getClaveIdempotencia(),
-                entidad.getCreadaEn()
+                entidad.getCreadaEn(),
+                entidad.getReporteId(),
+                entidad.getAdministradorId(),
+                entidad.getMotivoAuditoria()
         );
     }
 

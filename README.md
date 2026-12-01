@@ -158,10 +158,14 @@ correo, en la parte inferior de la barra lateral. En pantallas pequeñas tambié
 acceso al perfil en la barra superior.
 
 Desde el perfil se puede actualizar el nombre, la zona y el estrato. El correo, la fecha
-de nacimiento y el documento no se pueden editar desde esta pantalla. La sección de
-historial muestra las clases completadas como aprendiz o tutor, ordenadas de la más
-reciente a la más antigua. Si no existen clases completadas, la API responde `200 OK`
-con una lista vacía y la pantalla muestra un mensaje informativo.
+de nacimiento y el documento no se pueden editar desde esta pantalla. El historial muestra
+las clases completadas y los ajustes parciales con horas reconocidas, tanto como aprendiz
+como tutor, ordenados de la más reciente a la más antigua. En los ajustes parciales se
+muestran únicamente las horas reconocidas; ese mismo valor se acredita proporcionalmente
+en la credencial del tutor y en las estadísticas de rangos e impacto. Una resolución con
+cero horas no genera crédito ni aparece como clase en el historial. Si no hay clases
+elegibles, la API responde `200 OK` con una lista vacía y la pantalla muestra un mensaje
+informativo.
 
 La API obtiene la identidad desde el JWT; no acepta un ID de persona enviado por el
 cliente para seleccionar el perfil o el historial:
@@ -169,4 +173,54 @@ cliente para seleccionar el perfil o el historial:
 | Método | Ruta | Propósito |
 |--------|------|-----------|
 | `PUT` | `/api/v1/cuentas/me` | Actualizar nombre, zona y estrato del perfil autenticado |
-| `GET` | `/api/v1/sesiones/me/historial` | Consultar las clases completadas de la persona autenticada |
+| `GET` | `/api/v1/sesiones/me/historial` | Consultar las clases completadas y los ajustes parciales con horas reconocidas |
+
+---
+
+## Cancelaciones, inasistencias y disputas
+
+Las cancelaciones se registran con fecha y participante responsable. Cancelar antes del
+inicio libera al aprendiz las horas que estaban reservadas. Se considera tardía una
+cancelación del aprendiz con menos de **4 horas** de anticipación, o del tutor con menos
+de **1 hora**; no se descuentan horas adicionales a ninguna de las partes.
+
+Cuando el aprendiz cancela tarde, el horario original se publica como disponibilidad
+prioritaria hasta su hora de inicio. Conserva el tutor, horario y duración originales;
+el aprendiz que canceló no puede volver a reservarlo y la primera reserva válida lo toma.
+Las cancelaciones tardías del tutor quedan registradas, pero no generan una publicación
+prioritaria.
+
+Si la sesión sigue reservada y no se ha iniciado el handshake, al cumplir **15 minutos**
+desde la hora programada el participante presente puede reportar cuál de las dos partes
+no asistió. Se devuelven al aprendiz todas las horas reservadas y no se liquida pago al
+tutor. La tercera inasistencia de una persona dentro de una ventana móvil de **30 días**
+activa un bloqueo de nuevas reservas por **7 días**.
+
+Para confirmar asistencia, el tutor inicia el handshake y comparte con el aprendiz
+asignado el token o el código corto generado. El aprendiz selecciona el tipo recibido e
+ingresa **solo uno** de esos datos; la interfaz envía únicamente la credencial elegida.
+El handshake vence según `PASAPORTE_VIGENCIA_HANDSHAKE`.
+
+Un reporte abierto mantiene pausada la liquidación de la sesión. La administración debe
+guardar un motivo obligatorio y elegir una decisión:
+
+- **Completar:** marca la sesión como completada y transfiere todas las horas al destino
+  definido en la oferta.
+- **Cancelar y liberar:** cancela la sesión y devuelve todas las horas reservadas al
+  aprendiz.
+- **Ajustar parcialmente:** reconoce entre `0` y el total reservado al destino normal de
+  la oferta y devuelve el saldo restante al aprendiz. Si se reconocen horas, ese valor
+  se acredita proporcionalmente en la credencial del tutor y se refleja en el historial
+  de ambas personas; con `0` horas no se acredita ni se muestra como clase completada.
+- **Descartar y reanudar:** cierra el reporte y restaura el estado que tenía la sesión
+  antes de disputarse.
+
+La decisión, el administrador y el motivo quedan asociados al reporte y a cada movimiento
+financiero. Las sesiones prioritarias, cancelaciones, inasistencias y resultados
+administrativos se guardan en la base de datos mediante la migración Flyway V4.
+
+| Método | Ruta | Propósito |
+|--------|------|-----------|
+| `GET` | `/api/v1/sesiones/disponibilidad-prioritaria` | Listar horarios prioritarios disponibles para la persona autenticada |
+| `POST` | `/api/v1/sesiones/{sesionId}/inasistencias` | Registrar una inasistencia; body: `{"inasistente":"TUTOR"}` o `{"inasistente":"APRENDIZ"}` |
+| `PATCH` | `/api/v1/admin/reportes/{reporteId}` | Resolver o descartar con `resolucion`, `motivo` y, para ajustes, `horasReconocidas` |

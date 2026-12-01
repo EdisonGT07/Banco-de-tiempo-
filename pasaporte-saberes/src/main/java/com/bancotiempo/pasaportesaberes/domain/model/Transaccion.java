@@ -5,6 +5,7 @@ import com.bancotiempo.pasaportesaberes.domain.exception.TransaccionInvalidaExce
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.OffsetDateTime;
+import java.util.Locale;
 
 public record Transaccion(
     Long id,
@@ -14,7 +15,10 @@ public record Transaccion(
     Billetera billeteraDestino,
     Sesion sesion,
     String claveIdempotencia,
-    OffsetDateTime creadaEn
+    OffsetDateTime creadaEn,
+    Long reporteId,
+    Long administradorId,
+    String motivoAuditoria
 ) {
     public enum TipoTransaccion {
         BONO,
@@ -26,14 +30,46 @@ public record Transaccion(
         RETIRO_FONDO
     }
 
+    public Transaccion(
+            Long id,
+            TipoTransaccion tipo,
+            BigDecimal horas,
+            Billetera billeteraOrigen,
+            Billetera billeteraDestino,
+            Sesion sesion,
+            String claveIdempotencia,
+            OffsetDateTime creadaEn
+    ) {
+        this(
+                id,
+                tipo,
+                horas,
+                billeteraOrigen,
+                billeteraDestino,
+                sesion,
+                claveIdempotencia,
+                creadaEn,
+                null,
+                null,
+                null
+        );
+    }
+
     public Transaccion {
         validarDatosObligatorios(tipo, horas, billeteraOrigen, billeteraDestino);
         horas = normalizarHoras(horas);
         validarBilleteras(tipo, billeteraOrigen, billeteraDestino);
         validarSesion(tipo, sesion);
         validarParticipantesSesion(tipo, billeteraOrigen, billeteraDestino, sesion);
+        validarAuditoria(reporteId, administradorId, motivoAuditoria);
         validarClaveIdempotencia(
-                tipo, billeteraOrigen, billeteraDestino, sesion, claveIdempotencia);
+                tipo,
+                billeteraOrigen,
+                billeteraDestino,
+                sesion,
+                claveIdempotencia,
+                reporteId
+        );
         if (creadaEn == null) {
             throw new TransaccionInvalidaException("La fecha de creación es obligatoria");
         }
@@ -53,6 +89,19 @@ public record Transaccion(
 
     public static String claveLiquidacion(Long sesionId) {
         return claveConId("liquidacion", sesionId);
+    }
+
+    public static String claveResolucionReporte(
+            Long reporteId,
+            TipoTransaccion tipo
+    ) {
+        validarIdPositivo(reporteId, "El reporte");
+        if (tipo == null) {
+            throw new TransaccionInvalidaException(
+                    "El tipo de transacción de resolución es obligatorio");
+        }
+        return "resolucion-" + reporteId + "-"
+                + tipo.name().toLowerCase(Locale.ROOT);
     }
 
     public static String claveExcedente(Long sesionId, Long billeteraId) {
@@ -162,24 +211,43 @@ public record Transaccion(
             Billetera origen,
             Billetera destino,
             Sesion sesion,
-            String clave
+            String clave,
+            Long reporteId
     ) {
         if (clave == null || clave.isBlank() || clave.length() > 80) {
             throw new TransaccionInvalidaException(
                     "La clave de idempotencia es obligatoria y no puede superar 80 caracteres");
         }
-        String esperada = switch (tipo) {
-            case BONO -> claveBono(idPersona(destino));
-            case RESERVA -> claveReserva(idSesion(sesion));
-            case LIBERACION -> claveLiberacion(idSesion(sesion));
-            case GANADA, DONADA -> claveLiquidacion(idSesion(sesion));
-            case EXCEDENTE -> claveExcedente(idSesion(sesion), origen.getId());
-            case RETIRO_FONDO -> null;
-        };
+        String esperada = reporteId != null
+                ? claveResolucionReporte(reporteId, tipo)
+                : switch (tipo) {
+                    case BONO -> claveBono(idPersona(destino));
+                    case RESERVA -> claveReserva(idSesion(sesion));
+                    case LIBERACION -> claveLiberacion(idSesion(sesion));
+                    case GANADA, DONADA -> claveLiquidacion(idSesion(sesion));
+                    case EXCEDENTE -> claveExcedente(idSesion(sesion), origen.getId());
+                    case RETIRO_FONDO -> null;
+                };
         if (esperada != null && !esperada.equals(clave)) {
             throw new TransaccionInvalidaException(
                     "La clave de idempotencia no corresponde al tipo y entidad de la transacción");
         }
+    }
+
+    private static void validarAuditoria(
+            Long reporteId,
+            Long administradorId,
+            String motivoAuditoria
+    ) {
+        if (reporteId == null) {
+            exigir(administradorId == null && motivoAuditoria == null,
+                    "La auditoría administrativa debe estar asociada a un reporte");
+            return;
+        }
+        validarIdPositivo(reporteId, "El reporte");
+        validarIdPositivo(administradorId, "El administrador");
+        exigir(motivoAuditoria != null && !motivoAuditoria.isBlank(),
+                "El motivo de auditoría es obligatorio para la resolución");
     }
 
     private static String claveConId(String prefijo, Long id) {

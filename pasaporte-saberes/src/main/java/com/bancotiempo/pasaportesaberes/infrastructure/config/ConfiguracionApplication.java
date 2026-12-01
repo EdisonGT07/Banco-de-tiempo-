@@ -221,12 +221,12 @@ public class ConfiguracionApplication {
     @Bean
     AdministracionUseCases administracionUseCases(
             RepositorioUsuario usuarios,
-            RepositorioReporte reportes,
             ConsultasImpacto consultasImpacto,
             DesbloqueadorPersona desbloqueador,
-            UnidadDeTrabajo unidadDeTrabajo
+            UnidadDeTrabajo unidadDeTrabajo,
+            SesionesUseCases sesiones
     ) {
         return new AdministracionService(
-                usuarios, reportes, consultasImpacto, desbloqueador, unidadDeTrabajo);
+                usuarios, consultasImpacto, desbloqueador, unidadDeTrabajo, sesiones);
     }
 }

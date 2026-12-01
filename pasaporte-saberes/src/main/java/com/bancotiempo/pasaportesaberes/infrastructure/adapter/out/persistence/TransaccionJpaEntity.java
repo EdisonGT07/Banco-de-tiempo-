@@ -38,6 +38,15 @@ public class TransaccionJpaEntity {
     @Column(name = "sesion_id")
     private Long sesionId;
 
+    @Column(name = "reporte_id")
+    private Long reporteId;
+
+    @Column(name = "administrador_id")
+    private Long administradorId;
+
+    @Column(name = "motivo_auditoria")
+    private String motivoAuditoria;
+
     @Column(name = "clave_idemp", nullable = false, length = 80)
     private String claveIdempotencia;
 
@@ -89,6 +98,30 @@ public class TransaccionJpaEntity {
 
     public void setSesionId(Long sesionId) {
         this.sesionId = sesionId;
+    }
+
+    public Long getReporteId() {
+        return reporteId;
+    }
+
+    public void setReporteId(Long reporteId) {
+        this.reporteId = reporteId;
+    }
+
+    public Long getAdministradorId() {
+        return administradorId;
+    }
+
+    public void setAdministradorId(Long administradorId) {
+        this.administradorId = administradorId;
+    }
+
+    public String getMotivoAuditoria() {
+        return motivoAuditoria;
+    }
+
+    public void setMotivoAuditoria(String motivoAuditoria) {
+        this.motivoAuditoria = motivoAuditoria;
     }
 
     public String getClaveIdempotencia() {

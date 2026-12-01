@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.time.OffsetDateTime;
 
 @Repository
 @Transactional
@@ -60,6 +61,27 @@ public class RepositorioSesionJpa implements RepositorioSesion {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public List<Sesion> listarDisponibilidadPrioritaria(
+            OffsetDateTime ahora,
+            Long personaId
+    ) {
+        return sesiones.findAllDisponibilidadPrioritaria(ahora, personaId).stream()
+                .map(this::aDominio)
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<OffsetDateTime> listarInasistenciasEnVentana(
+            Long personaId,
+            OffsetDateTime desde,
+            OffsetDateTime hasta
+    ) {
+        return sesiones.findInasistenciasEnVentana(personaId, desde, hasta);
+    }
+
+    @Override
     public Sesion guardar(Sesion sesion) {
         Objects.requireNonNull(sesion, "La sesión es obligatoria");
         SesionJpaEntity entidad;
@@ -90,6 +112,13 @@ public class RepositorioSesionJpa implements RepositorioSesion {
         entidad.setFinConfirmacionAprendiz(sesion.finConfirmacionAprendiz());
         entidad.setInasistente(sesion.inasistente());
         entidad.setCreadaEn(sesion.creadaEn());
+        entidad.setCanceladaEn(sesion.canceladaEn());
+        entidad.setCanceladaPorId(sesion.canceladaPorId());
+        entidad.setInasistenciaReportadaEn(sesion.inasistenciaReportadaEn());
+        entidad.setEstadoPrevioDisputa(sesion.estadoPrevioDisputa());
+        entidad.setPrioritaria(sesion.prioritaria());
+        entidad.setSesionOrigenId(sesion.sesionOrigenId());
+        entidad.setResueltoPorAdminId(sesion.resueltoPorAdminId());
         return aDominio(sesiones.saveAndFlush(entidad));
     }
 
@@ -110,7 +139,14 @@ public class RepositorioSesionJpa implements RepositorioSesion {
                 entidad.getFinConfirmacionAprendiz(),
                 entidad.getInasistente(),
                 version(entidad),
-                entidad.getCreadaEn()
+                entidad.getCreadaEn(),
+                entidad.getCanceladaEn(),
+                entidad.getCanceladaPorId(),
+                entidad.getInasistenciaReportadaEn(),
+                entidad.getEstadoPrevioDisputa(),
+                entidad.isPrioritaria(),
+                entidad.getSesionOrigenId(),
+                entidad.getResueltoPorAdminId()
         );
     }
 

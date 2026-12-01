@@ -17,6 +17,7 @@ import com.bancotiempo.pasaportesaberes.application.port.out.RepositorioTransacc
 import com.bancotiempo.pasaportesaberes.application.port.out.RepositorioUsuario;
 import com.bancotiempo.pasaportesaberes.application.port.out.UnidadDeTrabajo;
 import com.bancotiempo.pasaportesaberes.domain.model.Billetera;
+import com.bancotiempo.pasaportesaberes.domain.model.Administrador;
 import com.bancotiempo.pasaportesaberes.domain.model.Evidencia;
 import com.bancotiempo.pasaportesaberes.domain.model.Oferta;
 import com.bancotiempo.pasaportesaberes.domain.model.Persona;
@@ -38,8 +39,14 @@ import java.util.Map;
 import java.util.HexFormat;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 public final class SesionesService implements SesionesUseCases {
+    private static final Duration TOLERANCIA_INASISTENCIA = Duration.ofMinutes(15);
+    private static final int UMBRAL_INASISTENCIAS = 3;
+    private static final Duration VENTANA_INASISTENCIAS = Duration.ofDays(30);
+    private static final Duration BLOQUEO_INASISTENCIAS = Duration.ofDays(7);
+
     private final RepositorioUsuario usuarios;
     private final RepositorioOferta ofertas;
     private final RepositorioSesion sesiones;
@@ -102,22 +109,36 @@ public final class SesionesService implements SesionesUseCases {
         }
         buscarPersona(personaId);
         return sesiones.listarPorPersona(personaId).stream()
-                .filter(sesion -> sesion.estado() == Sesion.EstadoSesion.COMPLETADA)
                 .sorted(Comparator.comparing(Sesion::iniciaEn).reversed())
-                .map(sesion -> {
+                .flatMap(sesion -> {
+                    boolean parcial = sesion.estado() == Sesion.EstadoSesion.RESUELTA;
+                    BigDecimal horas;
+                    if (sesion.estado() == Sesion.EstadoSesion.COMPLETADA) {
+                        horas = sesion.oferta().duracionHoras();
+                    } else if (parcial) {
+                        Optional<BigDecimal> reconocidas =
+                                reportes.buscarHorasReconocidasPorSesion(sesion.id());
+                        if (reconocidas.isEmpty() || reconocidas.get().signum() <= 0) {
+                            return Stream.empty();
+                        }
+                        horas = reconocidas.get();
+                    } else {
+                        return Stream.empty();
+                    }
                     boolean esAprendiz = Objects.equals(
                             sesion.aprendiz().getId(), personaId);
                     Persona participante = esAprendiz
                             ? sesion.oferta().tutor()
                             : sesion.aprendiz();
-                    return new HistorialSesion(
+                    return Stream.of(new HistorialSesion(
                             sesion.id(),
                             sesion.oferta().habilidad().nombre(),
                             participante.getNombre(),
                             esAprendiz ? RolParticipacion.APRENDIZ : RolParticipacion.TUTOR,
-                            sesion.oferta().duracionHoras(),
-                            sesion.iniciaEn()
-                    );
+                            horas,
+                            sesion.iniciaEn(),
+                            parcial
+                    ));
                 })
                 .toList();
     }
@@ -127,7 +148,20 @@ public final class SesionesService implements SesionesUseCases {
         return unidadDeTrabajo.ejecutar(() -> {
             Sesion sesion = buscarSesion(sesionId);
             Persona aprendiz = buscarPersona(aprendizId);
-            aprendiz.validarPuedeParticipar(reloj.ahora());
+            OffsetDateTime ahora = reloj.ahora();
+            aprendiz.validarPuedeParticipar(ahora);
+            if (!ahora.isBefore(sesion.iniciaEn())) {
+                throw conflicto("No se puede reservar una sesión que ya inició");
+            }
+            if (sesion.prioritaria()) {
+                Sesion original = sesiones.buscarPorId(sesion.sesionOrigenId())
+                        .orElseThrow(() -> new IllegalStateException(
+                                "El espacio prioritario no tiene una sesión original"));
+                if (mismaPersona(original.aprendiz(), aprendiz)) {
+                    throw noAutorizado(
+                            "La disponibilidad prioritaria está reservada para otros aprendices");
+                }
+            }
             String clave = Transaccion.claveReserva(sesion.id());
             Billetera walletCandidata = billeteras.buscarPorPersona(aprendizId)
                     .orElseThrow(() -> noEncontrado("No se encontró la billetera del aprendiz"));
@@ -172,7 +206,8 @@ public final class SesionesService implements SesionesUseCases {
         return unidadDeTrabajo.ejecutar(() -> {
             Sesion sesion = buscarSesion(sesionId);
             Persona actor = buscarPersona(actorId);
-            Sesion cancelada = sesion.cancelar(actor, reloj.ahora());
+            OffsetDateTime ahora = reloj.ahora();
+            Sesion cancelada = sesion.cancelar(actor, ahora);
             if (sesion.estado() == Sesion.EstadoSesion.RESERVADA) {
                 String clave = Transaccion.claveLiberacion(sesion.id());
                 Billetera walletCandidata =
@@ -209,7 +244,12 @@ public final class SesionesService implements SesionesUseCases {
                     transacciones.guardar(liberacion);
                 }
             }
-            return sesiones.guardar(cancelada);
+            Sesion guardada = sesiones.guardar(cancelada);
+            if (cancelada.cancelacionTardia()
+                    && mismaPersona(actor, sesion.aprendiz())) {
+                sesiones.guardar(cancelada.crearDisponibilidadPrioritaria(ahora));
+            }
+            return guardada;
         });
     }
 
@@ -334,9 +374,13 @@ public final class SesionesService implements SesionesUseCases {
             if (actualizada.estado() == Sesion.EstadoSesion.COMPLETADA
                     && original.estado() != Sesion.EstadoSesion.COMPLETADA) {
                 excedente = liquidar(actualizada);
-                pasaporte.actualizarCredencialPorSesion(actualizada);
             }
-            return new ConfirmacionFin(sesiones.guardar(actualizada), excedente);
+            Sesion guardada = sesiones.guardar(actualizada);
+            if (guardada.estado() == Sesion.EstadoSesion.COMPLETADA
+                    && original.estado() != Sesion.EstadoSesion.COMPLETADA) {
+                pasaporte.actualizarCredencialPorSesion(guardada);
+            }
+            return new ConfirmacionFin(guardada, excedente);
         });
         if (resultado.excedente() != null) {
             notificadorTope.notificarExcedente(
@@ -370,6 +414,215 @@ public final class SesionesService implements SesionesUseCases {
             sesiones.guardar(disputada);
             return reportes.guardar(reporte);
         });
+    }
+
+    @Override
+    public Sesion reportarInasistencia(
+            Long actorId,
+            Long sesionId,
+            Sesion.Inasistente inasistente
+    ) {
+        if (actorId == null || sesionId == null || inasistente == null) {
+            throw error(ErrorAplicacionException.Codigo.VALIDACION,
+                    "El participante, la sesión y la persona ausente son obligatorios");
+        }
+        return unidadDeTrabajo.ejecutar(() -> {
+            Sesion sesion = buscarSesion(sesionId);
+            Persona actor = buscarPersona(actorId);
+            if (sesion.estado() == Sesion.EstadoSesion.NO_ASISTIO
+                    && sesion.inasistente() == inasistente
+                    && actorPresenteQueReporta(actor, sesion, inasistente)) {
+                return sesion;
+            }
+            OffsetDateTime ahora = reloj.ahora();
+            Sesion reportada = sesion.marcarInasistencia(
+                    actor,
+                    inasistente,
+                    ahora,
+                    TOLERANCIA_INASISTENCIA
+            );
+            Billetera billeteraCandidata = billeteras.buscarPorPersona(
+                            sesion.aprendiz().getId())
+                    .orElseThrow(() -> noEncontrado(
+                            "No se encontró la billetera del aprendiz"));
+            Billetera billetera = bloquearBilleteras(List.of(billeteraCandidata))
+                    .get(billeteraCandidata.getId());
+            String clave = Transaccion.claveLiberacion(sesion.id());
+            Optional<Transaccion> existente =
+                    transacciones.buscarPorClaveIdempotencia(clave);
+            if (existente.isPresent()) {
+                if (!esMismaTransaccionSesion(
+                        existente.get(),
+                        Transaccion.TipoTransaccion.LIBERACION,
+                        sesion,
+                        billetera,
+                        billetera
+                )) {
+                    throw conflicto("La clave de liberación ya fue utilizada");
+                }
+            } else {
+                Transaccion liberacion = new Transaccion(
+                        null,
+                        Transaccion.TipoTransaccion.LIBERACION,
+                        sesion.oferta().duracionHoras(),
+                        billetera,
+                        billetera,
+                        reportada,
+                        clave,
+                        ahora
+                );
+                liberacion.aplicar();
+                billeteras.guardar(billetera);
+                transacciones.guardar(liberacion);
+            }
+            Sesion guardada = sesiones.guardar(reportada);
+            Persona personaAusente = inasistente == Sesion.Inasistente.TUTOR
+                    ? sesion.oferta().tutor()
+                    : sesion.aprendiz();
+            Persona bloqueada = usuarios.bloquearPersonaPorId(personaAusente.getId())
+                    .orElseThrow(() -> noEncontrado(
+                            "No se encontró a la persona que faltó"));
+            List<OffsetDateTime> fechas = sesiones.listarInasistenciasEnVentana(
+                    bloqueada.getId(),
+                    ahora.minus(VENTANA_INASISTENCIAS),
+                    ahora
+            );
+            if (bloqueada.aplicarBloqueoPorInasistencias(
+                    fechas,
+                    ahora,
+                    UMBRAL_INASISTENCIAS,
+                    VENTANA_INASISTENCIAS,
+                    BLOQUEO_INASISTENCIAS
+            )) {
+                usuarios.guardarPersona(bloqueada);
+            }
+            return guardada;
+        });
+    }
+
+    @Override
+    public List<Sesion> consultarDisponibilidadPrioritaria(Long personaId) {
+        if (personaId == null) {
+            throw error(ErrorAplicacionException.Codigo.VALIDACION,
+                    "La persona es obligatoria");
+        }
+        buscarPersona(personaId);
+        return sesiones.listarDisponibilidadPrioritaria(reloj.ahora(), personaId);
+    }
+
+    @Override
+    public Reporte revisarReporte(RevisionReporte solicitud) {
+        if (solicitud == null || solicitud.administradorId() == null
+                || solicitud.reporteId() == null || solicitud.resolucion() == null
+                || solicitud.motivo() == null || solicitud.motivo().isBlank()) {
+            throw error(ErrorAplicacionException.Codigo.VALIDACION,
+                    "El administrador, reporte, decisión y motivo son obligatorios");
+        }
+        ResolucionReporte resultado = unidadDeTrabajo.ejecutar(() -> {
+            Administrador administrador = buscarAdministrador(solicitud.administradorId());
+            Reporte reporte = reportes.buscarPorId(solicitud.reporteId())
+                    .orElseThrow(() -> noEncontrado("No se encontró el reporte"));
+            if (reporte.estado() == Reporte.EstadoReporte.ABIERTO) {
+                reporte = reporte.iniciarRevision(administrador);
+            }
+            Sesion sesion = buscarSesion(reporte.sesion().id());
+            if (sesion.estado() != Sesion.EstadoSesion.DISPUTADA) {
+                throw conflicto("La sesión ya no está en disputa");
+            }
+            OffsetDateTime ahora = reloj.ahora();
+            Sesion resuelta;
+            Reporte cerrado;
+            ExcedentePendiente excedente = null;
+            switch (solicitud.resolucion()) {
+                case DESCARTAR_REANUDAR -> {
+                    resuelta = sesion.restaurarEstadoPrevioDisputa();
+                    cerrado = reporte.descartar(
+                            administrador,
+                            solicitud.motivo(),
+                            ahora,
+                            resuelta
+                    );
+                }
+                case COMPLETAR -> {
+                    resuelta = sesion.completarPorAdministrador(administrador.getId());
+                    cerrado = reporte.resolver(
+                            administrador,
+                            solicitud.resolucion(),
+                            null,
+                            solicitud.motivo(),
+                            ahora,
+                            resuelta
+                    );
+                    excedente = liquidarPorResolucion(
+                            sesion,
+                            reporte,
+                            administrador,
+                            sesion.oferta().duracionHoras(),
+                            solicitud.motivo(),
+                            ahora
+                    );
+                }
+                case CANCELAR_LIBERAR -> {
+                    resuelta = sesion.cancelarPorAdministrador(administrador.getId(), ahora);
+                    cerrado = reporte.resolver(
+                            administrador,
+                            solicitud.resolucion(),
+                            null,
+                            solicitud.motivo(),
+                            ahora,
+                            resuelta
+                    );
+                    liquidarPorResolucion(
+                            sesion,
+                            reporte,
+                            administrador,
+                            BigDecimal.ZERO,
+                            solicitud.motivo(),
+                            ahora
+                    );
+                }
+                case AJUSTAR_HORAS -> {
+                    resuelta = sesion.resolverParcialmente(administrador.getId());
+                    cerrado = reporte.resolver(
+                            administrador,
+                            solicitud.resolucion(),
+                            solicitud.horasReconocidas(),
+                            solicitud.motivo(),
+                            ahora,
+                            resuelta
+                    );
+                    liquidarPorResolucion(
+                            sesion,
+                            reporte,
+                            administrador,
+                            solicitud.horasReconocidas(),
+                            solicitud.motivo(),
+                            ahora
+                    );
+                }
+                default -> throw new IllegalStateException(
+                        "Decisión de reporte no soportada");
+            }
+            resuelta = sesiones.guardar(resuelta);
+            cerrado = reportes.guardar(cerrado);
+            if (solicitud.resolucion() == Reporte.Resolucion.COMPLETAR) {
+                pasaporte.actualizarCredencialPorSesion(resuelta);
+            } else if (solicitud.resolucion() == Reporte.Resolucion.AJUSTAR_HORAS
+                    && solicitud.horasReconocidas().signum() > 0) {
+                pasaporte.actualizarCredencialPorResolucion(
+                        resuelta,
+                        solicitud.horasReconocidas()
+                );
+            }
+            return new ResolucionReporte(cerrado, excedente);
+        });
+        if (resultado.excedente() != null) {
+            notificadorTope.notificarExcedente(
+                    resultado.excedente().personaId(),
+                    resultado.excedente().horas()
+            );
+        }
+        return resultado.reporte();
     }
 
     private ExcedentePendiente liquidar(Sesion sesion) {
@@ -446,10 +699,138 @@ public final class SesionesService implements SesionesUseCases {
         return null;
     }
 
+    private ExcedentePendiente liquidarPorResolucion(
+            Sesion sesion,
+            Reporte reporte,
+            Administrador administrador,
+            BigDecimal horasReconocidas,
+            String motivo,
+            OffsetDateTime ahora
+    ) {
+        if (reporte.id() == null) {
+            throw new IllegalStateException(
+                    "La resolución financiera requiere un reporte persistido");
+        }
+        BigDecimal horasLiberadas =
+                sesion.oferta().duracionHoras().subtract(horasReconocidas);
+        Billetera aprendizCandidata = billeteras.buscarPorPersona(
+                        sesion.aprendiz().getId())
+                .orElseThrow(() -> noEncontrado(
+                        "No se encontró la billetera del aprendiz"));
+        Transaccion.TipoTransaccion tipoPago = null;
+        Billetera destinoCandidato = null;
+        Billetera fondoCandidato = null;
+        if (horasReconocidas.signum() > 0) {
+            switch (sesion.oferta().destinoHoras()) {
+                case BILLETERA_PROPIA -> {
+                    tipoPago = Transaccion.TipoTransaccion.GANADA;
+                    destinoCandidato = billeteras.buscarPorPersona(
+                                    sesion.oferta().tutor().getId())
+                            .orElseThrow(() -> noEncontrado(
+                                    "No se encontró la billetera del tutor"));
+                    fondoCandidato = billeteras.buscarSistema(Billetera.TipoBilletera.FONDO)
+                            .orElseThrow(() -> noEncontrado(
+                                    "No está configurada la billetera FONDO"));
+                }
+                case FONDO -> {
+                    tipoPago = Transaccion.TipoTransaccion.DONADA;
+                    destinoCandidato = billeteras.buscarSistema(Billetera.TipoBilletera.FONDO)
+                            .orElseThrow(() -> noEncontrado(
+                                    "No está configurada la billetera FONDO"));
+                }
+                case REGALO -> {
+                    tipoPago = Transaccion.TipoTransaccion.DONADA;
+                    destinoCandidato = billeteras.buscarPorPersona(
+                                    sesion.oferta().receptorRegalo().getId())
+                            .orElseThrow(() -> noEncontrado(
+                                    "No se encontró la billetera del receptor del regalo"));
+                }
+                default -> throw new IllegalStateException(
+                        "Destino de horas no soportado");
+            }
+        }
+        List<Billetera> candidatas = new ArrayList<>();
+        candidatas.add(aprendizCandidata);
+        if (destinoCandidato != null) {
+            candidatas.add(destinoCandidato);
+        }
+        if (fondoCandidato != null) {
+            candidatas.add(fondoCandidato);
+        }
+        Map<Long, Billetera> bloqueadas = bloquearBilleteras(candidatas);
+        Billetera aprendiz = bloqueadas.get(aprendizCandidata.getId());
+        if (horasReconocidas.signum() > 0) {
+            Billetera destino = bloqueadas.get(destinoCandidato.getId());
+            Transaccion pago = new Transaccion(
+                    null,
+                    tipoPago,
+                    horasReconocidas,
+                    aprendiz,
+                    destino,
+                    sesion,
+                    Transaccion.claveResolucionReporte(reporte.id(), tipoPago),
+                    ahora,
+                    reporte.id(),
+                    administrador.getId(),
+                    motivo
+            );
+            pago.aplicar();
+            billeteras.guardar(aprendiz);
+            billeteras.guardar(destino);
+            transacciones.guardar(pago);
+            if (tipoPago == Transaccion.TipoTransaccion.GANADA) {
+                ExcedentePendiente excedente = aplicarTope(
+                        sesion,
+                        destino,
+                        bloqueadas.get(fondoCandidato.getId()),
+                        reporte,
+                        administrador,
+                        motivo
+                );
+                if (horasLiberadas.signum() <= 0) {
+                    return excedente;
+                }
+            }
+        }
+        if (horasLiberadas.signum() > 0) {
+            Transaccion liberacion = new Transaccion(
+                    null,
+                    Transaccion.TipoTransaccion.LIBERACION,
+                    horasLiberadas,
+                    aprendiz,
+                    aprendiz,
+                    sesion,
+                    Transaccion.claveResolucionReporte(
+                            reporte.id(),
+                            Transaccion.TipoTransaccion.LIBERACION
+                    ),
+                    ahora,
+                    reporte.id(),
+                    administrador.getId(),
+                    motivo
+            );
+            liberacion.aplicar();
+            billeteras.guardar(aprendiz);
+            transacciones.guardar(liberacion);
+        }
+        return null;
+    }
+
     private ExcedentePendiente aplicarTope(
             Sesion sesion,
             Billetera tutor,
             Billetera fondo
+    ) {
+        return aplicarTope(sesion, tutor, fondo, null, null, null);
+    }
+
+    private ExcedentePendiente aplicarTope(
+            Sesion sesion,
+            Billetera tutor,
+            Billetera fondo,
+            Reporte reporte,
+            Administrador administrador,
+            String motivo
     ) {
         BigDecimal limite = politicaTope.maximoSaldoDisponible();
         if (limite == null || limite.signum() <= 0) {
@@ -459,7 +840,12 @@ public final class SesionesService implements SesionesUseCases {
         if (excedente.signum() <= 0) {
             return null;
         }
-        String clave = Transaccion.claveExcedente(sesion.id(), tutor.getId());
+        String clave = reporte == null
+                ? Transaccion.claveExcedente(sesion.id(), tutor.getId())
+                : Transaccion.claveResolucionReporte(
+                        reporte.id(),
+                        Transaccion.TipoTransaccion.EXCEDENTE
+                );
         if (transacciones.buscarPorClaveIdempotencia(clave).isEmpty()) {
             Transaccion transaccion = new Transaccion(
                     null,
@@ -469,7 +855,10 @@ public final class SesionesService implements SesionesUseCases {
                     fondo,
                     sesion,
                     clave,
-                    reloj.ahora()
+                    reloj.ahora(),
+                    reporte == null ? null : reporte.id(),
+                    administrador == null ? null : administrador.getId(),
+                    motivo
             );
             transaccion.aplicar();
             billeteras.guardar(tutor);
@@ -508,6 +897,25 @@ public final class SesionesService implements SesionesUseCases {
                 .filter(Persona.class::isInstance)
                 .map(Persona.class::cast)
                 .orElseThrow(() -> noEncontrado("No se encontró la persona"));
+    }
+
+    private Administrador buscarAdministrador(Long id) {
+        return usuarios.buscarPorId(id)
+                .filter(Administrador.class::isInstance)
+                .map(Administrador.class::cast)
+                .orElseThrow(() -> noAutorizado(
+                        "El usuario no es administrador"));
+    }
+
+    private static boolean actorPresenteQueReporta(
+            Persona actor,
+            Sesion sesion,
+            Sesion.Inasistente inasistente
+    ) {
+        return mismaPersona(actor, sesion.oferta().tutor())
+                && inasistente == Sesion.Inasistente.APRENDIZ
+                || mismaPersona(actor, sesion.aprendiz())
+                && inasistente == Sesion.Inasistente.TUTOR;
     }
 
     private static void validarHandshake(ConfirmarHandshake solicitud) {
@@ -602,6 +1010,9 @@ public final class SesionesService implements SesionesUseCases {
     }
 
     private record ConfirmacionFin(Sesion sesion, ExcedentePendiente excedente) {
+    }
+
+    private record ResolucionReporte(Reporte reporte, ExcedentePendiente excedente) {
     }
 
     private record ExcedentePendiente(Long personaId, BigDecimal horas) {

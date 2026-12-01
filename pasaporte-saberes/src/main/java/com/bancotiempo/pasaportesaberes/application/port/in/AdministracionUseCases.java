@@ -8,7 +8,7 @@ import java.math.BigDecimal;
 public interface AdministracionUseCases {
     PanelImpacto obtenerPanelImpacto();
 
-    Reporte revisarReporte(RevisionReporte solicitud);
+    Reporte revisarReporte(SesionesUseCases.RevisionReporte solicitud);
 
     Persona desbloquearUsuario(DesbloquearUsuario solicitud);
 
@@ -18,13 +18,6 @@ public interface AdministracionUseCases {
             long habilidadesNuevas,
             long credencialesEmitidas,
             long verificaciones
-    ) {
-    }
-
-    record RevisionReporte(
-            Long administradorId,
-            Long reporteId,
-            boolean resolver
     ) {
     }
 

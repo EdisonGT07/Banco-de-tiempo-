@@ -11,6 +11,7 @@ import com.bancotiempo.pasaportesaberes.domain.model.Usuario;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -37,6 +38,12 @@ public class RepositorioReporteJpa implements RepositorioReporte {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public Optional<BigDecimal> buscarHorasReconocidasPorSesion(Long sesionId) {
+        return reportes.findHorasReconocidasPorSesion(sesionId);
+    }
+
+    @Override
     public Reporte guardar(Reporte reporte) {
         Objects.requireNonNull(reporte, "El reporte es obligatorio");
         ReporteJpaEntity entidad = reporte.id() == null
@@ -51,6 +58,10 @@ public class RepositorioReporteJpa implements RepositorioReporte {
         entidad.setMotivo(reporte.motivo());
         entidad.setEstado(reporte.estado());
         entidad.setCreadoEn(reporte.creadoEn());
+        entidad.setResolucion(reporte.resolucion());
+        entidad.setMotivoResolucion(reporte.motivoResolucion());
+        entidad.setHorasReconocidas(reporte.horasReconocidas());
+        entidad.setResueltoEn(reporte.resueltoEn());
         return aDominio(reportes.saveAndFlush(entidad));
     }
 
@@ -69,7 +80,11 @@ public class RepositorioReporteJpa implements RepositorioReporte {
                 revisor,
                 entidad.getMotivo(),
                 entidad.getEstado(),
-                entidad.getCreadoEn()
+                entidad.getCreadoEn(),
+                entidad.getResolucion(),
+                entidad.getMotivoResolucion(),
+                entidad.getHorasReconocidas(),
+                entidad.getResueltoEn()
         );
     }
 

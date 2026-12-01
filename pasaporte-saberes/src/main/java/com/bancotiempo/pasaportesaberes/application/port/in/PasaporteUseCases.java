@@ -19,6 +19,8 @@ public interface PasaporteUseCases {
 
     void actualizarCredencialPorSesion(Sesion sesionCompletada);
 
+    void actualizarCredencialPorResolucion(Sesion sesionResuelta, BigDecimal horas);
+
     void actualizarRatingPorResena(Sesion sesionCompletada);
 
     record Pasaporte(Long personaId, String nombre, List<CredencialPublica> credenciales) {

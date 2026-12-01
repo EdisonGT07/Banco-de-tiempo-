@@ -10,6 +10,8 @@ import java.util.Optional;
 public interface RepositorioUsuario {
     Optional<Usuario> buscarPorId(Long id);
 
+    Optional<Persona> bloquearPersonaPorId(Long id);
+
     Optional<Usuario> buscarPorCorreo(String correo);
 
     boolean existeCorreo(String correo);

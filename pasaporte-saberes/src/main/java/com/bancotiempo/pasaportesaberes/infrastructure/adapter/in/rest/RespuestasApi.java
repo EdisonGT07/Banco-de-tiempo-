@@ -54,7 +54,30 @@ public final class RespuestasApi {
                 sesion.finConfirmacionAprendiz(),
                 sesion.inasistente(),
                 sesion.version(),
-                sesion.creadaEn()
+                sesion.creadaEn(),
+                sesion.canceladaEn(),
+                sesion.canceladaPorId(),
+                sesion.inasistenciaReportadaEn(),
+                sesion.estadoPrevioDisputa(),
+                sesion.prioritaria(),
+                sesion.sesionOrigenId(),
+                sesion.resueltoPorAdminId()
+        );
+    }
+
+    static SesionPrioritariaResponse sesionPrioritaria(Sesion sesion) {
+        return new SesionPrioritariaResponse(
+                sesion.id(),
+                sesion.sesionOrigenId(),
+                sesion.oferta().id(),
+                sesion.oferta().tutor().getId(),
+                sesion.oferta().tutor().getNombre(),
+                sesion.oferta().habilidad().nombre(),
+                sesion.oferta().descripcion(),
+                sesion.oferta().duracionHoras(),
+                sesion.oferta().modalidad(),
+                sesion.iniciaEn(),
+                sesion.lugarOEnlace()
         );
     }
 
@@ -67,7 +90,8 @@ public final class RespuestasApi {
                 historial.nombreParticipante(),
                 historial.rol(),
                 historial.duracionHoras(),
-                historial.iniciaEn()
+                historial.iniciaEn(),
+                historial.parcial()
         );
     }
 
@@ -98,7 +122,10 @@ public final class RespuestasApi {
                 transaccion.billeteraOrigen().getId(),
                 transaccion.billeteraDestino().getId(),
                 transaccion.sesion() == null ? null : transaccion.sesion().id(),
-                transaccion.creadaEn()
+                transaccion.creadaEn(),
+                transaccion.reporteId(),
+                transaccion.administradorId(),
+                transaccion.motivoAuditoria()
         );
     }
 
@@ -110,7 +137,11 @@ public final class RespuestasApi {
                 reporte.revisor() == null ? null : reporte.revisor().getId(),
                 reporte.motivo(),
                 reporte.estado(),
-                reporte.creadoEn()
+                reporte.creadoEn(),
+                reporte.resolucion(),
+                reporte.motivoResolucion(),
+                reporte.horasReconocidas(),
+                reporte.resueltoEn()
         );
     }
 
@@ -234,7 +265,29 @@ public final class RespuestasApi {
             OffsetDateTime finConfirmacionAprendiz,
             Sesion.Inasistente inasistente,
             long version,
-            OffsetDateTime creadaEn
+            OffsetDateTime creadaEn,
+            OffsetDateTime canceladaEn,
+            Long canceladaPorId,
+            OffsetDateTime inasistenciaReportadaEn,
+            Sesion.EstadoSesion estadoPrevioDisputa,
+            boolean prioritaria,
+            Long sesionOrigenId,
+            Long resueltoPorAdminId
+    ) {
+    }
+
+    public record SesionPrioritariaResponse(
+            Long id,
+            Long sesionOrigenId,
+            Long ofertaId,
+            Long tutorId,
+            String nombreTutor,
+            String habilidad,
+            String descripcion,
+            BigDecimal duracionHoras,
+            Oferta.Modalidad modalidad,
+            OffsetDateTime iniciaEn,
+            String lugarOEnlace
     ) {
     }
 
@@ -244,7 +297,8 @@ public final class RespuestasApi {
             String nombreParticipante,
             SesionesUseCases.RolParticipacion rol,
             BigDecimal duracionHoras,
-            OffsetDateTime iniciaEn
+            OffsetDateTime iniciaEn,
+            boolean parcial
     ) {
     }
 
@@ -272,7 +326,10 @@ public final class RespuestasApi {
             Long billeteraOrigenId,
             Long billeteraDestinoId,
             Long sesionId,
-            OffsetDateTime creadaEn
+            OffsetDateTime creadaEn,
+            Long reporteId,
+            Long administradorId,
+            String motivoAuditoria
     ) {
     }
 
@@ -283,7 +340,11 @@ public final class RespuestasApi {
             Long revisorId,
             String motivo,
             Reporte.EstadoReporte estado,
-            OffsetDateTime creadoEn
+            OffsetDateTime creadoEn,
+            Reporte.Resolucion resolucion,
+            String motivoResolucion,
+            BigDecimal horasReconocidas,
+            OffsetDateTime resueltoEn
     ) {
     }
 

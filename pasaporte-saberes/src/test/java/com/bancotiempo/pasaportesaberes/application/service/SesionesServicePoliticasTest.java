@@ -1,0 +1,321 @@
+package com.bancotiempo.pasaportesaberes.application.service;
+
+import com.bancotiempo.pasaportesaberes.application.port.in.PasaporteUseCases;
+import com.bancotiempo.pasaportesaberes.application.port.in.SesionesUseCases;
+import com.bancotiempo.pasaportesaberes.application.port.out.*;
+import com.bancotiempo.pasaportesaberes.domain.model.*;
+import org.junit.jupiter.api.Test;
+
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.function.Supplier;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.*;
+
+class SesionesServicePoliticasTest {
+    private final OffsetDateTime ahora =
+            OffsetDateTime.parse("2026-11-24T10:00:00Z");
+    private final Persona tutor = persona(11L, "Tutor");
+    private final Persona aprendiz = persona(22L, "Aprendiz");
+    private final Oferta oferta = oferta(new BigDecimal("1.50"));
+
+    @Test
+    void cancelaTardeLaReservaYPublicaElMismoEspacioConOrigenTrazable() {
+        Sesion reservada = sesionReservada(ahora.plusHours(2));
+        Billetera billetera = billeteraAprendiz(new BigDecimal("1.50"));
+        RepositorioSesion sesiones = mock(RepositorioSesion.class);
+        RepositorioBilletera billeteras = mock(RepositorioBilletera.class);
+        RepositorioTransaccion transacciones = mock(RepositorioTransaccion.class);
+        RepositorioUsuario usuarios = mock(RepositorioUsuario.class);
+        UnidadDeTrabajo unidad = unidadDeTrabajoDirecta();
+        PoliticaTope politica = mock(PoliticaTope.class);
+        SesionesService servicio = servicio(
+                sesiones,
+                billeteras,
+                transacciones,
+                usuarios,
+                unidad,
+                mock(RepositorioReporte.class),
+                relojFijo(),
+                politica
+        );
+        when(usuarios.buscarPorId(aprendiz.getId())).thenReturn(Optional.of(aprendiz));
+        when(sesiones.bloquearPorId(90L)).thenReturn(Optional.of(reservada));
+        when(sesiones.guardar(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(billeteras.buscarPorPersona(aprendiz.getId())).thenReturn(Optional.of(billetera));
+        when(billeteras.bloquearPorIds(anyList())).thenReturn(List.of(billetera));
+        when(transacciones.buscarPorClaveIdempotencia(any()))
+                .thenReturn(Optional.empty());
+        when(transacciones.guardar(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Sesion cancelada = servicio.cancelarInscripcion(aprendiz.getId(), 90L);
+
+        assertThat(cancelada.estado()).isEqualTo(Sesion.EstadoSesion.CANCELADA);
+        assertThat(cancelada.canceladaPorId()).isEqualTo(aprendiz.getId());
+        assertThat(cancelada.cancelacionTardia()).isTrue();
+        verify(sesiones, times(2)).guardar(any());
+        verify(sesiones).guardar(argThat(espacio ->
+                espacio.prioritaria()
+                        && espacio.id() == null
+                        && espacio.sesionOrigenId().equals(reservada.id())
+                        && espacio.iniciaEn().equals(reservada.iniciaEn())
+                        && espacio.oferta().tutor().getId().equals(tutor.getId())));
+        assertThat(billetera.getSaldoDisponible())
+                .isEqualByComparingTo("1.50");
+        assertThat(billetera.getSaldoReservado())
+                .isEqualByComparingTo("0.00");
+    }
+
+    @Test
+    void reportaInasistenciaDespuesDeQuinceMinutosDevuelveLaReservaYBloqueaATerceraFalta() {
+        Sesion reservada = sesionReservada(ahora.minusMinutes(15));
+        Billetera billetera = billeteraAprendiz(new BigDecimal("1.50"));
+        RepositorioSesion sesiones = mock(RepositorioSesion.class);
+        RepositorioBilletera billeteras = mock(RepositorioBilletera.class);
+        RepositorioTransaccion transacciones = mock(RepositorioTransaccion.class);
+        RepositorioUsuario usuarios = mock(RepositorioUsuario.class);
+        UnidadDeTrabajo unidad = unidadDeTrabajoDirecta();
+        PoliticaTope politica = mock(PoliticaTope.class);
+        SesionesService servicio = servicio(
+                sesiones,
+                billeteras,
+                transacciones,
+                usuarios,
+                unidad,
+                mock(RepositorioReporte.class),
+                relojFijo(),
+                politica
+        );
+        when(sesiones.bloquearPorId(90L)).thenReturn(Optional.of(reservada));
+        when(sesiones.guardar(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(sesiones.listarInasistenciasEnVentana(
+                eq(aprendiz.getId()), any(), eq(ahora)))
+                .thenReturn(List.of(ahora.minusDays(8), ahora.minusDays(2), ahora));
+        when(usuarios.buscarPorId(tutor.getId())).thenReturn(Optional.of(tutor));
+        when(usuarios.bloquearPersonaPorId(aprendiz.getId()))
+                .thenReturn(Optional.of(aprendiz));
+        when(billeteras.buscarPorPersona(aprendiz.getId())).thenReturn(Optional.of(billetera));
+        when(billeteras.bloquearPorIds(anyList())).thenReturn(List.of(billetera));
+        when(billeteras.guardar(billetera)).thenReturn(billetera);
+        when(transacciones.buscarPorClaveIdempotencia(any()))
+                .thenReturn(Optional.empty());
+        when(transacciones.guardar(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Sesion noAsistio = servicio.reportarInasistencia(
+                tutor.getId(),
+                reservada.id(),
+                Sesion.Inasistente.APRENDIZ
+        );
+
+        assertThat(noAsistio.estado()).isEqualTo(Sesion.EstadoSesion.NO_ASISTIO);
+        assertThat(noAsistio.inasistenciaReportadaEn()).isEqualTo(ahora);
+        assertThat(billetera.getSaldoDisponible()).isEqualByComparingTo("1.50");
+        assertThat(billetera.getSaldoReservado()).isEqualByComparingTo("0.00");
+        assertThat(aprendiz.getBloqueadoHasta()).isEqualTo(ahora.plus(Duration.ofDays(7)));
+        verify(usuarios).guardarPersona(aprendiz);
+    }
+
+    @Test
+    void ajusteAdministrativoLiquidaHorasAlDestinoYDevuelveElRestoConAuditoria() {
+        Sesion disputada = sesionReservada(ahora.minusHours(1)).disputar(aprendiz);
+        Reporte reporte = new Reporte(
+                72L,
+                disputada,
+                aprendiz,
+                null,
+                "Se reportó una diferencia",
+                Reporte.EstadoReporte.ABIERTO,
+                ahora.minusMinutes(30)
+        );
+        Administrador administrador = new Administrador();
+        administrador.setId(44L);
+        Billetera billeteraAprendiz = billeteraAprendiz(new BigDecimal("1.50"));
+        Billetera billeteraTutor = new Billetera(
+                33L,
+                Billetera.TipoBilletera.USUARIO,
+                tutor,
+                BigDecimal.ZERO,
+                BigDecimal.ZERO,
+                0
+        );
+        Billetera fondo = new Billetera(
+                55L,
+                Billetera.TipoBilletera.FONDO,
+                null,
+                BigDecimal.ZERO,
+                BigDecimal.ZERO,
+                0
+        );
+        RepositorioSesion sesiones = mock(RepositorioSesion.class);
+        RepositorioBilletera billeteras = mock(RepositorioBilletera.class);
+        RepositorioTransaccion transacciones = mock(RepositorioTransaccion.class);
+        RepositorioUsuario usuarios = mock(RepositorioUsuario.class);
+        RepositorioReporte reportes = mock(RepositorioReporte.class);
+        PoliticaTope politica = mock(PoliticaTope.class);
+        SesionesService servicio = servicio(
+                sesiones,
+                billeteras,
+                transacciones,
+                usuarios,
+                unidadDeTrabajoDirecta(),
+                reportes,
+                relojFijo(),
+                politica
+        );
+        when(reportes.buscarPorId(72L)).thenReturn(Optional.of(reporte));
+        when(reportes.guardar(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(sesiones.bloquearPorId(disputada.id())).thenReturn(Optional.of(disputada));
+        when(sesiones.guardar(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(usuarios.buscarPorId(administrador.getId()))
+                .thenReturn(Optional.of(administrador));
+        when(billeteras.buscarPorPersona(aprendiz.getId()))
+                .thenReturn(Optional.of(billeteraAprendiz));
+        when(billeteras.buscarPorPersona(tutor.getId()))
+                .thenReturn(Optional.of(billeteraTutor));
+        when(billeteras.buscarSistema(Billetera.TipoBilletera.FONDO))
+                .thenReturn(Optional.of(fondo));
+        when(billeteras.bloquearPorIds(anyList())).thenAnswer(invocation -> {
+            List<Long> ids = invocation.getArgument(0);
+            Map<Long, Billetera> billeterasPorId = Map.of(
+                    billeteraAprendiz.getId(), billeteraAprendiz,
+                    billeteraTutor.getId(), billeteraTutor,
+                    fondo.getId(), fondo
+            );
+            return ids.stream().map(billeterasPorId::get).toList();
+        });
+        when(billeteras.guardar(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(transacciones.buscarPorClaveIdempotencia(any()))
+                .thenReturn(Optional.empty());
+        when(transacciones.guardar(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(politica.maximoSaldoDisponible()).thenReturn(new BigDecimal("100.00"));
+
+        Reporte resuelto = servicio.revisarReporte(
+                new SesionesUseCases.RevisionReporte(
+                        administrador.getId(),
+                        reporte.id(),
+                        Reporte.Resolucion.AJUSTAR_HORAS,
+                        new BigDecimal("0.40"),
+                        "Se reconoce parcialmente el tiempo dictado."
+                )
+        );
+
+        assertThat(resuelto.estado()).isEqualTo(Reporte.EstadoReporte.RESUELTO);
+        assertThat(resuelto.resolucion()).isEqualTo(Reporte.Resolucion.AJUSTAR_HORAS);
+        assertThat(resuelto.motivoResolucion())
+                .isEqualTo("Se reconoce parcialmente el tiempo dictado.");
+        assertThat(resuelto.horasReconocidas()).isEqualByComparingTo("0.40");
+        assertThat(resuelto.sesion().estado()).isEqualTo(Sesion.EstadoSesion.RESUELTA);
+        assertThat(billeteraAprendiz.getSaldoDisponible())
+                .isEqualByComparingTo("1.10");
+        assertThat(billeteraAprendiz.getSaldoReservado())
+                .isEqualByComparingTo("0.00");
+        assertThat(billeteraTutor.getSaldoDisponible())
+                .isEqualByComparingTo("0.40");
+        verify(transacciones, times(2)).guardar(argThat(transaccion ->
+                transaccion.reporteId().equals(reporte.id())
+                        && transaccion.administradorId().equals(administrador.getId())
+                        && transaccion.motivoAuditoria().equals(
+                        "Se reconoce parcialmente el tiempo dictado.")));
+    }
+
+    private SesionesService servicio(
+            RepositorioSesion sesiones,
+            RepositorioBilletera billeteras,
+            RepositorioTransaccion transacciones,
+            RepositorioUsuario usuarios,
+            UnidadDeTrabajo unidad,
+            RepositorioReporte reportes,
+            Reloj reloj,
+            PoliticaTope politica
+    ) {
+        return new SesionesService(
+                usuarios,
+                mock(RepositorioOferta.class),
+                sesiones,
+                billeteras,
+                transacciones,
+                mock(RepositorioEvidencia.class),
+                reportes,
+                mock(GeneradorToken.class),
+                mock(AlmacenEvidencias.class),
+                politica,
+                mock(NotificadorTope.class),
+                unidad,
+                reloj,
+                mock(PasaporteUseCases.class),
+                Duration.ofMinutes(30)
+        );
+    }
+
+    private UnidadDeTrabajo unidadDeTrabajoDirecta() {
+        UnidadDeTrabajo unidad = mock(UnidadDeTrabajo.class);
+        doAnswer(invocation ->
+                ((Supplier<?>) invocation.getArgument(0)).get())
+                .when(unidad).ejecutar(any());
+        return unidad;
+    }
+
+    private Reloj relojFijo() {
+        Reloj reloj = mock(Reloj.class);
+        when(reloj.ahora()).thenReturn(ahora);
+        return reloj;
+    }
+
+    private Sesion sesionReservada(OffsetDateTime iniciaEn) {
+        return new Sesion(
+                90L,
+                oferta,
+                aprendiz,
+                iniciaEn,
+                "Enlace",
+                Sesion.EstadoSesion.RESERVADA,
+                null,
+                null,
+                null,
+                0,
+                ahora.minusDays(1)
+        );
+    }
+
+    private Billetera billeteraAprendiz(BigDecimal horasReservadas) {
+        return new Billetera(
+                22L,
+                Billetera.TipoBilletera.USUARIO,
+                aprendiz,
+                BigDecimal.ZERO,
+                horasReservadas,
+                0
+        );
+    }
+
+    private Oferta oferta(BigDecimal duracion) {
+        return new Oferta(
+                17L,
+                tutor,
+                new Habilidad(1L, "Guitarra", "Arte"),
+                "Clase de guitarra",
+                duracion,
+                Oferta.Modalidad.VIRTUAL,
+                null,
+                Oferta.DestinoHoras.BILLETERA_PROPIA,
+                null,
+                true,
+                ahora.minusDays(1)
+        );
+    }
+
+    private static Persona persona(Long id, String nombre) {
+        Persona persona = new Persona();
+        persona.setId(id);
+        persona.setNombre(nombre);
+        return persona;
+    }
+}

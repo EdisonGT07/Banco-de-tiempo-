@@ -85,7 +85,37 @@ class SesionTest {
 
         assertThat(canceladaPorTutor.estado()).isEqualTo(Sesion.EstadoSesion.CANCELADA);
         assertThat(canceladaPorAprendiz.estado()).isEqualTo(Sesion.EstadoSesion.CANCELADA);
+        assertThat(canceladaPorAprendiz.canceladaPorId()).isEqualTo(aprendiz.getId());
         assertThatThrownBy(() -> reservada().cancelar(ajeno, ahora))
+                .isInstanceOf(SesionInvalidaException.class);
+    }
+
+    @Test
+    void aplicaLosLimitesDeCancelacionYRepublicaSoloLaCancelacionTardiaDelAprendiz() {
+        Sesion sesionAprendiz = reservada();
+        Sesion canceladaCuatroHorasAntes = new Sesion(
+                sesionAprendiz.id(),
+                oferta,
+                aprendiz,
+                ahora.plusHours(4),
+                null,
+                Sesion.EstadoSesion.RESERVADA,
+                null,
+                null,
+                null,
+                0,
+                ahora
+        ).cancelar(aprendiz, ahora);
+        Sesion canceladaAntesDeCuatroHoras = reservada().cancelar(aprendiz, ahora);
+        Sesion espacioPrioritario =
+                canceladaAntesDeCuatroHoras.crearDisponibilidadPrioritaria(ahora);
+        Sesion canceladaPorTutor = programada().cancelar(tutor, ahora.plusMinutes(30));
+
+        assertThat(canceladaCuatroHorasAntes.cancelacionTardia()).isFalse();
+        assertThat(espacioPrioritario.prioritaria()).isTrue();
+        assertThat(espacioPrioritario.sesionOrigenId()).isEqualTo(sesionAprendiz.id());
+        assertThat(canceladaPorTutor.cancelacionTardia()).isTrue();
+        assertThatThrownBy(() -> canceladaPorTutor.crearDisponibilidadPrioritaria(ahora))
                 .isInstanceOf(SesionInvalidaException.class);
     }
 
@@ -100,20 +130,21 @@ class SesionTest {
     @Test
     void inasistenciaRequierePlazoVencidoYReporteDelParticipanteQueAsistio() {
         Sesion reservada = reservada();
-        OffsetDateTime limite = reservada.iniciaEn().plusMinutes(30);
+        OffsetDateTime limite = reservada.iniciaEn().plusMinutes(15);
 
         assertThatThrownBy(() -> reservada.marcarInasistencia(
-                aprendiz, Sesion.Inasistente.TUTOR, limite, Duration.ofMinutes(30)
+                aprendiz, Sesion.Inasistente.TUTOR, limite.minusNanos(1), Duration.ofMinutes(15)
         )).isInstanceOf(SesionInvalidaException.class);
 
         Sesion noAsistio = reservada.marcarInasistencia(
                 aprendiz,
                 Sesion.Inasistente.TUTOR,
-                limite.plusNanos(1),
-                Duration.ofMinutes(30)
+                limite,
+                Duration.ofMinutes(15)
         );
         assertThat(noAsistio.estado()).isEqualTo(Sesion.EstadoSesion.NO_ASISTIO);
         assertThat(noAsistio.inasistente()).isEqualTo(Sesion.Inasistente.TUTOR);
+        assertThat(noAsistio.inasistenciaReportadaEn()).isEqualTo(limite);
     }
 
     @Test
@@ -122,7 +153,7 @@ class SesionTest {
                 tutor,
                 Sesion.Inasistente.TUTOR,
                 programada().iniciaEn().plusHours(1),
-                Duration.ofMinutes(30)
+                Duration.ofMinutes(15)
         )).isInstanceOf(SesionInvalidaException.class);
     }
 

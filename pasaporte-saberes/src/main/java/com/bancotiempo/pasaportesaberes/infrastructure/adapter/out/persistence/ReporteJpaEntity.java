@@ -11,6 +11,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 import java.time.OffsetDateTime;
+import java.math.BigDecimal;
 
 @Entity
 @Table(name = "reporte")
@@ -37,6 +38,19 @@ public class ReporteJpaEntity {
 
     @Column(name = "creado_en", nullable = false)
     private OffsetDateTime creadoEn;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "resolucion", length = 24)
+    private Reporte.Resolucion resolucion;
+
+    @Column(name = "motivo_resolucion")
+    private String motivoResolucion;
+
+    @Column(name = "horas_reconocidas", precision = 8, scale = 2)
+    private BigDecimal horasReconocidas;
+
+    @Column(name = "resuelto_en")
+    private OffsetDateTime resueltoEn;
 
     protected ReporteJpaEntity() {
     }
@@ -91,5 +105,37 @@ public class ReporteJpaEntity {
 
     public void setCreadoEn(OffsetDateTime creadoEn) {
         this.creadoEn = creadoEn;
+    }
+
+    public Reporte.Resolucion getResolucion() {
+        return resolucion;
+    }
+
+    public void setResolucion(Reporte.Resolucion resolucion) {
+        this.resolucion = resolucion;
+    }
+
+    public String getMotivoResolucion() {
+        return motivoResolucion;
+    }
+
+    public void setMotivoResolucion(String motivoResolucion) {
+        this.motivoResolucion = motivoResolucion;
+    }
+
+    public BigDecimal getHorasReconocidas() {
+        return horasReconocidas;
+    }
+
+    public void setHorasReconocidas(BigDecimal horasReconocidas) {
+        this.horasReconocidas = horasReconocidas;
+    }
+
+    public OffsetDateTime getResueltoEn() {
+        return resueltoEn;
+    }
+
+    public void setResueltoEn(OffsetDateTime resueltoEn) {
+        this.resueltoEn = resueltoEn;
     }
 }

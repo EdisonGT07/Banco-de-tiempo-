@@ -2,6 +2,7 @@ package com.bancotiempo.pasaportesaberes.domain.model;
 
 import com.bancotiempo.pasaportesaberes.domain.exception.ReporteInvalidoException;
 
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 
 public record Reporte(
@@ -11,7 +12,11 @@ public record Reporte(
     Administrador revisor,
     String motivo,
     EstadoReporte estado,
-    OffsetDateTime creadoEn
+    OffsetDateTime creadoEn,
+    Resolucion resolucion,
+    String motivoResolucion,
+    BigDecimal horasReconocidas,
+    OffsetDateTime resueltoEn
 ) {
     public enum EstadoReporte {
         ABIERTO,
@@ -20,15 +25,47 @@ public record Reporte(
         DESCARTADO
     }
 
+    public enum Resolucion {
+        COMPLETAR,
+        CANCELAR_LIBERAR,
+        AJUSTAR_HORAS,
+        DESCARTAR_REANUDAR
+    }
+
+    public Reporte(
+            Long id,
+            Sesion sesion,
+            Persona autor,
+            Administrador revisor,
+            String motivo,
+            EstadoReporte estado,
+            OffsetDateTime creadoEn
+    ) {
+        this(
+                id,
+                sesion,
+                autor,
+                revisor,
+                motivo,
+                estado,
+                creadoEn,
+                null,
+                null,
+                null,
+                null
+        );
+    }
+
     public Reporte {
         if (sesion == null || autor == null || motivo == null || motivo.isBlank()
                 || estado == null || creadoEn == null) {
             throw new ReporteInvalidoException(
                     "La sesión, autor, motivo, estado y fecha son obligatorios");
         }
-        if (sesion.estado() != Sesion.EstadoSesion.DISPUTADA) {
+        if ((estado == EstadoReporte.ABIERTO || estado == EstadoReporte.EN_REVISION)
+                && sesion.estado() != Sesion.EstadoSesion.DISPUTADA) {
             throw new ReporteInvalidoException(
-                    "El reporte requiere una sesión DISPUTADA");
+                    "Un reporte abierto requiere una sesión DISPUTADA");
         }
         if (!esParticipante(autor, sesion)) {
             throw new ReporteInvalidoException(
@@ -41,6 +78,37 @@ public record Reporte(
             throw new ReporteInvalidoException(
                     "Un reporte revisado debe tener un administrador revisor");
         }
+        boolean tieneDatosResolucion = resolucion != null || motivoResolucion != null
+                || horasReconocidas != null || resueltoEn != null;
+        if (tieneDatosResolucion && (resolucion == null || motivoResolucion == null
+                || motivoResolucion.isBlank() || resueltoEn == null)) {
+            throw new ReporteInvalidoException(
+                    "La resolución debe guardar decisión, motivo y fecha");
+        }
+        if (resolucion == Resolucion.AJUSTAR_HORAS && horasReconocidas == null) {
+            throw new ReporteInvalidoException(
+                    "El ajuste debe guardar las horas reconocidas");
+        }
+        if (resolucion != Resolucion.AJUSTAR_HORAS && horasReconocidas != null) {
+            throw new ReporteInvalidoException(
+                    "Solo un ajuste parcial puede guardar horas reconocidas");
+        }
+        if (resolucion != null) {
+            boolean estadoFinalCoherente = switch (resolucion) {
+                case COMPLETAR -> estado == EstadoReporte.RESUELTO
+                        && sesion.estado() == Sesion.EstadoSesion.COMPLETADA;
+                case CANCELAR_LIBERAR -> estado == EstadoReporte.RESUELTO
+                        && sesion.estado() == Sesion.EstadoSesion.CANCELADA;
+                case AJUSTAR_HORAS -> estado == EstadoReporte.RESUELTO
+                        && sesion.estado() == Sesion.EstadoSesion.RESUELTA;
+                case DESCARTAR_REANUDAR -> estado == EstadoReporte.DESCARTADO
+                        && sesion.estado() != Sesion.EstadoSesion.DISPUTADA;
+            };
+            if (!estadoFinalCoherente) {
+                throw new ReporteInvalidoException(
+                        "El cierre del reporte no coincide con el estado final de la sesión");
+            }
+        }
     }
 
     public Reporte iniciarRevision(Administrador administrador) {
@@ -51,17 +119,75 @@ public record Reporte(
         if (administrador == null) {
             throw new ReporteInvalidoException("El administrador revisor es obligatorio");
         }
-        return conEstado(EstadoReporte.EN_REVISION, administrador);
+        return nuevo(
+                sesion,
+                administrador,
+                EstadoReporte.EN_REVISION,
+                null,
+                null,
+                null,
+                null
+        );
     }
 
-    public Reporte resolver(Administrador administrador) {
+    public Reporte resolver(
+            Administrador administrador,
+            Resolucion decision,
+            BigDecimal horas,
+            String razon,
+            OffsetDateTime fechaResolucion,
+            Sesion sesionFinal
+    ) {
         validarRevisor(administrador);
-        return conEstado(EstadoReporte.RESUELTO, revisor);
+        if (decision == null || decision == Resolucion.DESCARTAR_REANUDAR) {
+            throw new ReporteInvalidoException(
+                    "Debe elegirse una decisión válida para resolver el reporte");
+        }
+        validarRazonYFecha(razon, fechaResolucion);
+        if (decision == Resolucion.AJUSTAR_HORAS) {
+            validarHorasReconocidas(horas);
+        } else if (horas != null) {
+            throw new ReporteInvalidoException(
+                    "Las horas reconocidas solo aplican a un ajuste parcial");
+        }
+        validarSesionFinal(sesionFinal);
+        return nuevo(
+                sesionFinal,
+                revisor,
+                EstadoReporte.RESUELTO,
+                decision,
+                razon,
+                horas,
+                fechaResolucion
+        );
     }
 
-    public Reporte descartar(Administrador administrador) {
+    public Reporte descartar(
+            Administrador administrador,
+            String razon,
+            OffsetDateTime fechaResolucion,
+            Sesion sesionReanudada
+    ) {
         validarRevisor(administrador);
-        return conEstado(EstadoReporte.DESCARTADO, revisor);
+        validarRazonYFecha(razon, fechaResolucion);
+        validarSesionFinal(sesionReanudada);
+        return nuevo(
+                sesionReanudada,
+                revisor,
+                EstadoReporte.DESCARTADO,
+                Resolucion.DESCARTAR_REANUDAR,
+                razon,
+                null,
+                fechaResolucion
+        );
+    }
+
+    private void validarSesionFinal(Sesion sesionFinal) {
+        if (sesionFinal == null || !java.util.Objects.equals(sesion.id(), sesionFinal.id())
+                || sesionFinal.estado() == Sesion.EstadoSesion.DISPUTADA) {
+            throw new ReporteInvalidoException(
+                    "La sesión final debe ser la misma y haber salido de DISPUTADA");
+        }
     }
 
     private void validarRevisor(Administrador administrador) {
@@ -75,15 +201,52 @@ public record Reporte(
         }
     }
 
-    private Reporte conEstado(EstadoReporte nuevoEstado, Administrador nuevoRevisor) {
+    private void validarHorasReconocidas(BigDecimal horas) {
+        if (horas == null || horas.signum() < 0
+                || horas.compareTo(sesion.oferta().duracionHoras()) > 0) {
+            throw new ReporteInvalidoException(
+                    "Las horas reconocidas deben estar entre cero y la duración de la sesión");
+        }
+        try {
+            horas.setScale(2, java.math.RoundingMode.UNNECESSARY);
+        } catch (ArithmeticException exception) {
+            throw new ReporteInvalidoException(
+                    "Las horas reconocidas deben tener máximo dos decimales");
+        }
+    }
+
+    private static void validarRazonYFecha(String razon, OffsetDateTime fecha) {
+        if (razon == null || razon.isBlank()) {
+            throw new ReporteInvalidoException(
+                    "El motivo de resolución administrativa es obligatorio");
+        }
+        if (fecha == null) {
+            throw new ReporteInvalidoException(
+                    "La fecha de resolución administrativa es obligatoria");
+        }
+    }
+
+    private Reporte nuevo(
+            Sesion nuevaSesion,
+            Administrador nuevoRevisor,
+            EstadoReporte nuevoEstado,
+            Resolucion nuevaResolucion,
+            String nuevoMotivoResolucion,
+            BigDecimal nuevasHorasReconocidas,
+            OffsetDateTime nuevaFechaResolucion
+    ) {
         return new Reporte(
                 id,
-                sesion,
+                nuevaSesion,
                 autor,
                 nuevoRevisor,
                 motivo,
                 nuevoEstado,
-                creadoEn
+                creadoEn,
+                nuevaResolucion,
+                nuevoMotivoResolucion,
+                nuevasHorasReconocidas,
+                nuevaFechaResolucion
         );
     }
 

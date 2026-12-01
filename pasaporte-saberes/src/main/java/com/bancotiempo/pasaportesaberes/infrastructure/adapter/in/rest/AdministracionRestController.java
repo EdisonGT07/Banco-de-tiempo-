@@ -1,8 +1,11 @@
 package com.bancotiempo.pasaportesaberes.infrastructure.adapter.in.rest;
 
 import com.bancotiempo.pasaportesaberes.application.port.in.AdministracionUseCases;
+import com.bancotiempo.pasaportesaberes.application.port.in.SesionesUseCases;
+import com.bancotiempo.pasaportesaberes.domain.model.Reporte;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -16,6 +19,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.math.BigDecimal;
 
 @RestController
 @PreAuthorize("hasRole('ADMIN')")
@@ -40,10 +45,12 @@ public class AdministracionRestController {
             @AuthenticationPrincipal Jwt jwt
     ) {
         return RespuestasApi.reporte(administracion.revisarReporte(
-                new AdministracionUseCases.RevisionReporte(
+                new SesionesUseCases.RevisionReporte(
                         IdentidadAutenticada.usuarioId(jwt),
                         reporteId,
-                        request.resolver()
+                        request.resolucion(),
+                        request.horasReconocidas(),
+                        request.motivo()
                 )
         ));
     }
@@ -62,6 +69,10 @@ public class AdministracionRestController {
         ));
     }
 
-    public record RevisionReporteRequest(@NotNull Boolean resolver) {
+    public record RevisionReporteRequest(
+            @NotNull Reporte.Resolucion resolucion,
+            BigDecimal horasReconocidas,
+            @NotBlank String motivo
+    ) {
     }
 }

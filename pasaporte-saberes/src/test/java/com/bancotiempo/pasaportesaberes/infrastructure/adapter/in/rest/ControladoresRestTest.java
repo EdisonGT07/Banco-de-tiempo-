@@ -574,7 +574,10 @@ class ControladoresRestTest {
                         .with(jwtAdmin(91L))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"resolver":true}
+                                {
+                                  "resolucion":"CANCELAR_LIBERAR",
+                                  "motivo":"La sesión no se realizó."
+                                }
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(60));
@@ -591,7 +594,10 @@ class ControladoresRestTest {
         verify(administracion).obtenerPanelImpacto();
         verify(administracion).revisarReporte(argThat(request ->
                 request.administradorId().equals(91L)
-                        && request.reporteId().equals(60L)));
+                        && request.reporteId().equals(60L)
+                        && request.resolucion()
+                        == com.bancotiempo.pasaportesaberes.domain.model.Reporte.Resolucion.CANCELAR_LIBERAR
+                        && request.motivo().equals("La sesión no se realizó.")));
         verify(administracion).desbloquearUsuario(argThat(request ->
                 request.administradorId().equals(91L)
                         && request.personaId().equals(17L)));
@@ -668,19 +674,24 @@ class ControladoresRestTest {
                 estado == Sesion.EstadoSesion.COMPLETADA ? AHORA : null;
         OffsetDateTime confirmacionAprendiz =
                 estado == Sesion.EstadoSesion.COMPLETADA ? AHORA : null;
-        return new Sesion(
+        Sesion sesion = new Sesion(
                 id,
                 oferta(17L),
                 aprendiz,
                 AHORA.plusDays(1),
                 "Enlace",
-                estado,
+                estado == Sesion.EstadoSesion.DISPUTADA
+                        ? Sesion.EstadoSesion.RESERVADA
+                        : estado,
                 confirmacionTutor,
                 confirmacionAprendiz,
                 null,
                 0,
                 AHORA
         );
+        return estado == Sesion.EstadoSesion.DISPUTADA
+                ? sesion.disputar(aprendiz)
+                : sesion;
     }
 
     private static Evidencia evidencia(Sesion sesion) {

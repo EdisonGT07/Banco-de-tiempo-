@@ -190,7 +190,7 @@ export function VistaPerfil({ onVolver }: { onVolver: () => void }) {
             </div>
             <div>
               <p className="eyebrow">Tu recorrido</p>
-              <h3 id="perfil-historial-titulo">Clases completadas</h3>
+              <h3 id="perfil-historial-titulo">Historial de clases</h3>
             </div>
           </div>
 
@@ -200,7 +200,7 @@ export function VistaPerfil({ onVolver }: { onVolver: () => void }) {
             <Alerta tipo="error">{errorHistorial}</Alerta>
           ) : historial.length === 0 ? (
             <p className="perfil-historial-vacio" role="status">
-              Aún no tienes clases completadas para mostrar.
+              Aún no tienes clases completadas o con reconocimiento parcial para mostrar.
             </p>
           ) : (
             <ul className="perfil-historial-lista">
@@ -211,6 +211,9 @@ export function VistaPerfil({ onVolver }: { onVolver: () => void }) {
                     <span className="chip chip-neutro">
                       {clase.rol === 'APRENDIZ' ? 'Aprendiste' : 'Enseñaste'}
                     </span>
+                    {clase.parcial && (
+                      <span className="chip chip-neutro">Horas reconocidas parcialmente</span>
+                    )}
                   </div>
                   <p>
                     {clase.rol === 'APRENDIZ' ? 'Con' : 'A'}{' '}

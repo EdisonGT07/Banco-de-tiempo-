@@ -16,7 +16,14 @@ public record Sesion(
     OffsetDateTime finConfirmacionAprendiz,
     Inasistente inasistente,
     long version,
-    OffsetDateTime creadaEn
+    OffsetDateTime creadaEn,
+    OffsetDateTime canceladaEn,
+    Long canceladaPorId,
+    OffsetDateTime inasistenciaReportadaEn,
+    EstadoSesion estadoPrevioDisputa,
+    boolean prioritaria,
+    Long sesionOrigenId,
+    Long resueltoPorAdminId
 ) {
     public enum EstadoSesion {
         PROGRAMADA,
@@ -27,12 +34,48 @@ public record Sesion(
         CANCELADA,
         NO_ASISTIO,
         EXPIRADA,
-        DISPUTADA
+        DISPUTADA,
+        RESUELTA
     }
 
     public enum Inasistente {
         TUTOR,
         APRENDIZ
+    }
+
+    public Sesion(
+            Long id,
+            Oferta oferta,
+            Persona aprendiz,
+            OffsetDateTime iniciaEn,
+            String lugarOEnlace,
+            EstadoSesion estado,
+            OffsetDateTime finConfirmacionTutor,
+            OffsetDateTime finConfirmacionAprendiz,
+            Inasistente inasistente,
+            long version,
+            OffsetDateTime creadaEn
+    ) {
+        this(
+                id,
+                oferta,
+                aprendiz,
+                iniciaEn,
+                lugarOEnlace,
+                estado,
+                finConfirmacionTutor,
+                finConfirmacionAprendiz,
+                inasistente,
+                version,
+                creadaEn,
+                null,
+                null,
+                null,
+                null,
+                false,
+                null,
+                null
+        );
     }
 
     public Sesion {
@@ -59,16 +102,20 @@ public record Sesion(
                     "PENDIENTE_CONFIRMACION requiere exactamente una confirmación");
         }
         if (estado == EstadoSesion.COMPLETADA
-                && (finConfirmacionTutor == null || finConfirmacionAprendiz == null)) {
+                && ((finConfirmacionTutor == null || finConfirmacionAprendiz == null)
+                && resueltoPorAdminId == null)) {
             throw new SesionInvalidaException(
-                    "COMPLETADA requiere las confirmaciones del tutor y del aprendiz");
+                    "COMPLETADA requiere ambas confirmaciones o resolución administrativa");
         }
-        if (estado == EstadoSesion.NO_ASISTIO && inasistente == null) {
-            throw new SesionInvalidaException("NO_ASISTIO requiere identificar al inasistente");
-        }
-        if (estado != EstadoSesion.NO_ASISTIO && inasistente != null) {
+        if (estado == EstadoSesion.NO_ASISTIO
+                && (inasistente == null || inasistenciaReportadaEn == null)) {
             throw new SesionInvalidaException(
-                    "Solo una sesión NO_ASISTIO puede tener un inasistente");
+                    "NO_ASISTIO requiere identificar al inasistente y la fecha del reporte");
+        }
+        if (estado != EstadoSesion.NO_ASISTIO
+                && (inasistente != null || inasistenciaReportadaEn != null)) {
+            throw new SesionInvalidaException(
+                    "Solo una sesión NO_ASISTIO puede registrar una inasistencia");
         }
         if ((estado == EstadoSesion.PROGRAMADA || estado == EstadoSesion.RESERVADA
                 || estado == EstadoSesion.EN_CURSO || estado == EstadoSesion.CANCELADA
@@ -83,9 +130,52 @@ public record Sesion(
                     "EXPIRADA requiere una sola confirmación de fin pendiente");
         }
         if (estado == EstadoSesion.DISPUTADA
-                && finConfirmacionTutor != null && finConfirmacionAprendiz != null) {
+                && (estadoPrevioDisputa == null
+                || estadoPrevioDisputa == EstadoSesion.DISPUTADA
+                || estadoPrevioDisputa == EstadoSesion.COMPLETADA
+                || estadoPrevioDisputa == EstadoSesion.CANCELADA
+                || estadoPrevioDisputa == EstadoSesion.NO_ASISTIO
+                || estadoPrevioDisputa == EstadoSesion.EXPIRADA
+                || estadoPrevioDisputa == EstadoSesion.RESUELTA)) {
             throw new SesionInvalidaException(
-                    "Una sesión con ambas confirmaciones no puede estar DISPUTADA");
+                    "DISPUTADA requiere un estado previo activo");
+        }
+        if (estado != EstadoSesion.DISPUTADA && estadoPrevioDisputa != null) {
+            throw new SesionInvalidaException(
+                    "Solo una sesión DISPUTADA puede conservar su estado previo");
+        }
+        if (estado == EstadoSesion.CANCELADA) {
+            boolean cancelacionHistorialAnterior = canceladaEn == null
+                    && canceladaPorId == null && resueltoPorAdminId == null;
+            boolean cancelacionUsuarioCompleta = canceladaEn != null
+                    && canceladaPorId != null && resueltoPorAdminId == null;
+            boolean cancelacionAdministrador = canceladaEn != null
+                    && canceladaPorId == null && resueltoPorAdminId != null;
+            if (!cancelacionHistorialAnterior && !cancelacionUsuarioCompleta
+                    && !cancelacionAdministrador) {
+                throw new SesionInvalidaException(
+                        "CANCELADA requiere registrar quién y cuándo canceló");
+            }
+        } else if (canceladaEn != null || canceladaPorId != null) {
+            throw new SesionInvalidaException(
+                    "Solo una sesión CANCELADA puede registrar una cancelación");
+        }
+        if (estado == EstadoSesion.RESUELTA && resueltoPorAdminId == null) {
+            throw new SesionInvalidaException(
+                    "RESUELTA requiere una resolución administrativa");
+        }
+        if (resueltoPorAdminId != null && estado != EstadoSesion.COMPLETADA
+                && estado != EstadoSesion.CANCELADA && estado != EstadoSesion.RESUELTA) {
+            throw new SesionInvalidaException(
+                    "La resolución administrativa solo aplica a estados finales");
+        }
+        if (prioritaria != (sesionOrigenId != null)) {
+            throw new SesionInvalidaException(
+                    "Una disponibilidad prioritaria debe referenciar su sesión original");
+        }
+        if (prioritaria && sesionOrigenId <= 0) {
+            throw new SesionInvalidaException(
+                    "La disponibilidad prioritaria debe referenciar una sesión original válida");
         }
     }
 
@@ -160,6 +250,10 @@ public record Sesion(
 
     public Sesion cancelar(Persona actor, OffsetDateTime ahora) {
         validarActorParticipante(actor);
+        if (actor.getId() == null || actor.getId() <= 0) {
+            throw new SesionInvalidaException(
+                    "La persona que cancela debe tener un id válido");
+        }
         if (estado != EstadoSesion.PROGRAMADA && estado != EstadoSesion.RESERVADA) {
             throw new SesionInvalidaException(
                     "Solo una sesión PROGRAMADA o RESERVADA puede cancelarse");
@@ -168,24 +262,37 @@ public record Sesion(
             throw new SesionInvalidaException(
                     "La sesión solo puede cancelarse antes de la hora programada");
         }
-        return nueva(aprendiz, EstadoSesion.CANCELADA, null, null, null);
+        return nueva(
+                aprendiz,
+                EstadoSesion.CANCELADA,
+                null,
+                null,
+                null,
+                ahora,
+                actor.getId(),
+                null,
+                null,
+                prioritaria,
+                sesionOrigenId,
+                null
+        );
     }
 
     public Sesion marcarInasistencia(
             Persona actor,
             Inasistente inasistente,
             OffsetDateTime ahora,
-            Duration plazoHandshake
+            Duration toleranciaInasistencia
     ) {
         exigirEstado(EstadoSesion.RESERVADA);
-        validarPlazo(plazoHandshake, "El plazo de handshake");
+        validarPlazo(toleranciaInasistencia, "La tolerancia de inasistencia");
         if (ahora == null) {
             throw new SesionInvalidaException("La fecha de evaluación es obligatoria");
         }
-        OffsetDateTime limiteHandshake = iniciaEn.plus(plazoHandshake);
-        if (!ahora.isAfter(limiteHandshake)) {
+        OffsetDateTime limiteInasistencia = iniciaEn.plus(toleranciaInasistencia);
+        if (ahora.isBefore(limiteInasistencia)) {
             throw new SesionInvalidaException(
-                    "El plazo de handshake aún no ha vencido");
+                    "La tolerancia de inasistencia aún no ha vencido");
         }
         validarActorParticipante(actor);
         if (inasistente == null) {
@@ -201,7 +308,14 @@ public record Sesion(
                 EstadoSesion.NO_ASISTIO,
                 null,
                 null,
-                inasistente
+                inasistente,
+                null,
+                null,
+                ahora,
+                null,
+                prioritaria,
+                sesionOrigenId,
+                null
         );
     }
 
@@ -239,7 +353,146 @@ public record Sesion(
                 EstadoSesion.DISPUTADA,
                 finConfirmacionTutor,
                 finConfirmacionAprendiz,
+                null,
+                canceladaEn,
+                canceladaPorId,
+                null,
+                estado,
+                prioritaria,
+                sesionOrigenId,
                 null
+        );
+    }
+
+    public boolean cancelacionTardia() {
+        if (estado != EstadoSesion.CANCELADA || canceladaEn == null
+                || canceladaPorId == null) {
+            return false;
+        }
+        Duration anticipacion = Duration.between(canceladaEn, iniciaEn);
+        if (aprendiz != null && canceladaPorId.equals(aprendiz.getId())) {
+            return anticipacion.compareTo(Duration.ofHours(4)) < 0;
+        }
+        if (canceladaPorId.equals(oferta.tutor().getId())) {
+            return anticipacion.compareTo(Duration.ofHours(1)) < 0;
+        }
+        return false;
+    }
+
+    public Sesion crearDisponibilidadPrioritaria(OffsetDateTime ahora) {
+        if (!cancelacionTardia() || aprendiz == null
+                || !canceladaPorId.equals(aprendiz.getId())) {
+            throw new SesionInvalidaException(
+                    "Solo una cancelación tardía del aprendiz libera un espacio prioritario");
+        }
+        if (id == null || ahora == null || !ahora.isBefore(iniciaEn)) {
+            throw new SesionInvalidaException(
+                    "No se puede republicar una sesión sin inicio futuro y persistido");
+        }
+        return new Sesion(
+                null,
+                oferta,
+                null,
+                iniciaEn,
+                lugarOEnlace,
+                EstadoSesion.PROGRAMADA,
+                null,
+                null,
+                null,
+                0,
+                ahora,
+                null,
+                null,
+                null,
+                null,
+                true,
+                id,
+                null
+        );
+    }
+
+    public Sesion restaurarEstadoPrevioDisputa() {
+        exigirEstado(EstadoSesion.DISPUTADA);
+        if (estadoPrevioDisputa == null) {
+            throw new SesionInvalidaException(
+                    "No se puede restaurar una disputa sin estado previo");
+        }
+        return nueva(
+                aprendiz,
+                estadoPrevioDisputa,
+                finConfirmacionTutor,
+                finConfirmacionAprendiz,
+                null,
+                null,
+                null,
+                null,
+                null,
+                prioritaria,
+                sesionOrigenId,
+                null
+        );
+    }
+
+    public Sesion completarPorAdministrador(Long administradorId) {
+        return resolverPorAdministrador(
+                administradorId,
+                EstadoSesion.COMPLETADA,
+                null
+        );
+    }
+
+    public Sesion cancelarPorAdministrador(
+            Long administradorId,
+            OffsetDateTime ahora
+    ) {
+        if (ahora == null) {
+            throw new SesionInvalidaException(
+                    "La fecha de resolución administrativa es obligatoria");
+        }
+        return resolverPorAdministrador(
+                administradorId,
+                EstadoSesion.CANCELADA,
+                ahora
+        );
+    }
+
+    public Sesion resolverParcialmente(Long administradorId) {
+        return resolverPorAdministrador(
+                administradorId,
+                EstadoSesion.RESUELTA,
+                null
+        );
+    }
+
+    private Sesion resolverPorAdministrador(
+            Long administradorId,
+            EstadoSesion nuevoEstado,
+            OffsetDateTime ahora
+    ) {
+        exigirEstado(EstadoSesion.DISPUTADA);
+        if (administradorId == null || administradorId <= 0) {
+            throw new SesionInvalidaException(
+                    "El administrador que resuelve debe tener un id válido");
+        }
+        if (nuevoEstado != EstadoSesion.COMPLETADA
+                && nuevoEstado != EstadoSesion.CANCELADA
+                && nuevoEstado != EstadoSesion.RESUELTA) {
+            throw new SesionInvalidaException(
+                    "La resolución administrativa no admite ese estado final");
+        }
+        return nueva(
+                aprendiz,
+                nuevoEstado,
+                finConfirmacionTutor,
+                finConfirmacionAprendiz,
+                null,
+                ahora,
+                null,
+                null,
+                null,
+                prioritaria,
+                sesionOrigenId,
+                administradorId
         );
     }
 
@@ -249,6 +502,36 @@ public record Sesion(
             OffsetDateTime nuevaConfirmacionTutor,
             OffsetDateTime nuevaConfirmacionAprendiz,
             Inasistente nuevoInasistente
+    ) {
+        return nueva(
+                nuevoAprendiz,
+                nuevoEstado,
+                nuevaConfirmacionTutor,
+                nuevaConfirmacionAprendiz,
+                nuevoInasistente,
+                canceladaEn,
+                canceladaPorId,
+                inasistenciaReportadaEn,
+                null,
+                prioritaria,
+                sesionOrigenId,
+                null
+        );
+    }
+
+    private Sesion nueva(
+            Persona nuevoAprendiz,
+            EstadoSesion nuevoEstado,
+            OffsetDateTime nuevaConfirmacionTutor,
+            OffsetDateTime nuevaConfirmacionAprendiz,
+            Inasistente nuevoInasistente,
+            OffsetDateTime nuevaCanceladaEn,
+            Long nuevoCanceladaPorId,
+            OffsetDateTime nuevaInasistenciaReportadaEn,
+            EstadoSesion nuevoEstadoPrevioDisputa,
+            boolean nuevaPrioritaria,
+            Long nuevaSesionOrigenId,
+            Long nuevoResueltoPorAdminId
     ) {
         return new Sesion(
                 id,
@@ -261,7 +544,14 @@ public record Sesion(
                 nuevaConfirmacionAprendiz,
                 nuevoInasistente,
                 version + 1,
-                creadaEn
+                creadaEn,
+                nuevaCanceladaEn,
+                nuevoCanceladaPorId,
+                nuevaInasistenciaReportadaEn,
+                nuevoEstadoPrevioDisputa,
+                nuevaPrioritaria,
+                nuevaSesionOrigenId,
+                nuevoResueltoPorAdminId
         );
     }
 

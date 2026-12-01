@@ -6,11 +6,13 @@ import {
   cancelarInscripcion,
   confirmarFin,
   confirmarHandshake,
+  consultarDisponibilidadPrioritaria,
   iniciarHandshake,
   inscribirseSesion,
+  reportarInasistencia,
   reportarProblema,
 } from '../../services/sesiones'
-import type { Sesion } from '../../services/sesiones'
+import type { Sesion, SesionPrioritaria } from '../../services/sesiones'
 import {
   crearHabilidad,
   listarHabilidades,
@@ -355,20 +357,60 @@ export function VistaBilletera() {
    ============================================================ */
 export function VistaSesiones() {
   const [sesionId, setSesionId] = useState('')
+  const [inasistente, setInasistente] = useState<'TUTOR' | 'APRENDIZ'>('APRENDIZ')
   const [calificacion, setCalificacion] = useState('5')
   const [comentario, setComentario] = useState('')
   const [token, setToken] = useState('')
   const [codigoCorto, setCodigoCorto] = useState('')
+  const [metodoHandshake, setMetodoHandshake] =
+    useState<'TOKEN' | 'CODIGO_CORTO'>('CODIGO_CORTO')
   const [motivo, setMotivo] = useState('')
   const [foto, setFoto] = useState<File | undefined>()
   const [consienteEvidencia, setConsienteEvidencia] = useState(false)
   const [sesion, setSesion] = useState<Sesion | null>(null)
+  const [disponibilidadPrioritaria, setDisponibilidadPrioritaria] =
+    useState<SesionPrioritaria[]>([])
+  const [cargandoPrioritarias, setCargandoPrioritarias] = useState(true)
   const [handshakeInfo, setHandshakeInfo] = useState<{ expiraEn: string; codigoCorto: string } | null>(null)
   const [procesando, setProcesando] = useState(false)
   const [exito, setExito] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const idSesion = Number(sesionId)
+
+  async function cargarDisponibilidadPrioritaria() {
+    try {
+      const resultado = await consultarDisponibilidadPrioritaria()
+      setDisponibilidadPrioritaria(resultado)
+    } catch (problema) {
+      setError(
+        problema instanceof Error
+          ? problema.message
+          : 'No se pudo cargar la disponibilidad prioritaria.',
+      )
+    } finally {
+      setCargandoPrioritarias(false)
+    }
+  }
+
+  useEffect(() => {
+    let vigente = true
+    void consultarDisponibilidadPrioritaria()
+      .then((resultado) => {
+        if (vigente) setDisponibilidadPrioritaria(resultado)
+      })
+      .catch((problema: unknown) => {
+        if (vigente) setError(
+          problema instanceof Error
+            ? problema.message
+            : 'No se pudo cargar la disponibilidad prioritaria.',
+        )
+      })
+      .finally(() => {
+        if (vigente) setCargandoPrioritarias(false)
+      })
+    return () => { vigente = false }
+  }, [])
 
   async function ejecutar(accion: () => Promise<unknown>, textoExito: string) {
     setError(null)
@@ -396,7 +438,7 @@ export function VistaSesiones() {
       setToken(resultado.token)
       setCodigoCorto(resultado.codigoCorto)
       setHandshakeInfo({ expiraEn: resultado.expiraEn, codigoCorto: resultado.codigoCorto })
-      setExito('Handshake generado. Comparte el código con el participante.')
+      setExito('Handshake generado. Comparte el token o el código corto con el aprendiz.')
     } catch (problema) {
       setError(
         problema instanceof Error ? problema.message : 'No se pudo iniciar el handshake.',
@@ -408,10 +450,33 @@ export function VistaSesiones() {
 
   async function confirmar(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    const credencial = metodoHandshake === 'TOKEN' ? token : codigoCorto
     await ejecutar(
-      () => confirmarHandshake(idSesion, { token, codigoCorto, consienteEvidencia, foto }),
+      () => confirmarHandshake(
+        idSesion,
+        metodoHandshake === 'TOKEN'
+          ? { token: credencial, consienteEvidencia, foto }
+          : { codigoCorto: credencial, consienteEvidencia, foto },
+      ),
       'Confirmación de asistencia registrada.',
     )
+  }
+
+  async function registrarInasistencia(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    await ejecutar(
+      () => reportarInasistencia(idSesion, inasistente),
+      'Inasistencia registrada; las horas reservadas fueron devueltas.',
+    )
+  }
+
+  async function tomarEspacioPrioritario(espacio: SesionPrioritaria) {
+    setSesionId(String(espacio.id))
+    await ejecutar(
+      () => inscribirseSesion(espacio.id),
+      'Te inscribiste en el espacio prioritario.',
+    )
+    await cargarDisponibilidadPrioritaria()
   }
 
   return (
@@ -427,9 +492,50 @@ export function VistaSesiones() {
         {/* Columna izquierda: acciones directas */}
         <div style={{ display: 'grid', gap: 'var(--esp-5)' }}>
 
+          <section className="panel" aria-labelledby="disponibilidad-prioritaria-titulo">
+            <h3 id="disponibilidad-prioritaria-titulo">Disponibilidad prioritaria</h3>
+            <p>
+              Espacios liberados por cancelaciones tardías. Solo otra persona puede
+              reservarlos antes de la hora de inicio.
+            </p>
+            {cargandoPrioritarias ? (
+              <p role="status">Cargando espacios disponibles…</p>
+            ) : disponibilidadPrioritaria.length === 0 ? (
+              <p>No hay espacios prioritarios disponibles en este momento.</p>
+            ) : (
+              <ul style={{ display: 'grid', gap: 'var(--esp-3)', paddingLeft: '1.25rem' }}>
+                {disponibilidadPrioritaria.map((espacio) => (
+                  <li key={espacio.id}>
+                    <article>
+                      <strong>{espacio.habilidad}: {espacio.descripcion}</strong>
+                      <p>
+                        Tutor: {espacio.nombreTutor} · {espacio.duracionHoras} horas ·{' '}
+                        Hora local:{' '}
+                        {new Date(espacio.iniciaEn).toLocaleString('es-CO')}
+                      </p>
+                      {espacio.lugarOEnlace && <p>{espacio.lugarOEnlace}</p>}
+                      <button
+                        className="btn btn-primario"
+                        type="button"
+                        disabled={procesando}
+                        onClick={() => void tomarEspacioPrioritario(espacio)}
+                      >
+                        Reservar este espacio
+                      </button>
+                    </article>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
           {/* Panel ciclo de sesión */}
-          <div className="panel">
-            <h3>Gestionar sesión</h3>
+          <form
+            className="panel"
+            aria-labelledby="gestionar-sesion-titulo"
+            onSubmit={registrarInasistencia}
+          >
+            <h3 id="gestionar-sesion-titulo">Gestionar sesión</h3>
             <p>Introduce el ID de la sesión para realizar acciones sobre ella.</p>
             <div className="campo sesion-id-campo">
               <label className="campo-etiqueta" htmlFor="sesion-id">
@@ -437,8 +543,10 @@ export function VistaSesiones() {
               </label>
               <input
                 id="sesion-id"
+                name="sesionId"
                 type="number"
                 min="1"
+                required
                 value={sesionId}
                 onChange={(e) => setSesionId(e.target.value)}
                 placeholder="Ej. 12"
@@ -480,6 +588,38 @@ export function VistaSesiones() {
               </button>
             </div>
 
+            <fieldset style={{ marginTop: 'var(--esp-4)' }}>
+              <legend>¿Quién no asistió?</legend>
+              <label>
+                <input
+                  type="radio"
+                  name="inasistente"
+                  value="APRENDIZ"
+                  checked={inasistente === 'APRENDIZ'}
+                  onChange={() => setInasistente('APRENDIZ')}
+                />
+                Aprendiz
+              </label>
+              <label style={{ marginLeft: 'var(--esp-4)' }}>
+                <input
+                  type="radio"
+                  name="inasistente"
+                  value="TUTOR"
+                  checked={inasistente === 'TUTOR'}
+                  onChange={() => setInasistente('TUTOR')}
+                />
+                Tutor
+              </label>
+            </fieldset>
+            <button
+              className="btn btn-peligro"
+              type="submit"
+              disabled={procesando}
+              style={{ marginTop: 'var(--esp-3)' }}
+            >
+              Reportar inasistencia
+            </button>
+
             {handshakeInfo && (
               <div className="handshake-info">
                 <strong>Código de handshake</strong>
@@ -498,16 +638,28 @@ export function VistaSesiones() {
                 {sesion.aprendizId && <span>Aprendiz ID: {sesion.aprendizId}</span>}
               </div>
             )}
-          </div>
+          </form>
 
           {/* Reportar problema */}
-          <div className="panel">
-            <h3>Reportar un problema</h3>
+          <form
+            className="panel"
+            aria-labelledby="reportar-problema-titulo"
+            onSubmit={(event) => {
+              event.preventDefault()
+              void ejecutar(
+                () => reportarProblema(idSesion, motivo.trim()),
+                'Problema reportado.',
+              )
+            }}
+          >
+            <h3 id="reportar-problema-titulo">Reportar un problema</h3>
             <div className="campo" style={{ marginBottom: 'var(--esp-4)' }}>
               <label className="campo-etiqueta" htmlFor="reporte-motivo">Motivo</label>
               <textarea
                 id="reporte-motivo"
+                name="motivo"
                 rows={3}
+                required
                 value={motivo}
                 onChange={(e) => setMotivo(e.target.value)}
                 placeholder="Describe qué ocurrió…"
@@ -515,46 +667,81 @@ export function VistaSesiones() {
             </div>
             <button
               className="btn btn-peligro"
-              type="button"
-              disabled={procesando || !sesionId || !motivo.trim()}
-              onClick={() => void ejecutar(
-                () => reportarProblema(idSesion, motivo.trim()),
-                'Problema reportado.',
-              )}
+              type="submit"
+              disabled={procesando}
             >
               Enviar reporte
             </button>
-          </div>
+          </form>
         </div>
 
         {/* Columna derecha: confirmar asistencia y calificar */}
         <div style={{ display: 'grid', gap: 'var(--esp-5)' }}>
 
           {/* Confirmar handshake */}
-          <form className="panel" onSubmit={confirmar} aria-label="Confirmar asistencia">
-            <h3>Confirmar asistencia</h3>
+          <form
+            className="panel"
+            onSubmit={confirmar}
+            aria-labelledby="confirmar-asistencia-titulo"
+          >
+            <h3 id="confirmar-asistencia-titulo">Confirmar asistencia</h3>
+            <p>
+              El tutor genera y comparte uno de los dos datos. El aprendiz asignado
+              selecciona el tipo recibido e ingresa solo ese dato.
+            </p>
             <div className="panel-grilla">
+              <fieldset style={{ gridColumn: '1 / -1' }}>
+                <legend>Método de confirmación</legend>
+                <label>
+                  <input
+                    type="radio"
+                    name="metodoHandshake"
+                    value="CODIGO_CORTO"
+                    checked={metodoHandshake === 'CODIGO_CORTO'}
+                    onChange={() => setMetodoHandshake('CODIGO_CORTO')}
+                  />
+                  Código corto (6 dígitos)
+                </label>
+                <label style={{ marginLeft: 'var(--esp-4)' }}>
+                  <input
+                    type="radio"
+                    name="metodoHandshake"
+                    value="TOKEN"
+                    checked={metodoHandshake === 'TOKEN'}
+                    onChange={() => setMetodoHandshake('TOKEN')}
+                  />
+                  Token
+                </label>
+              </fieldset>
               <div className="campo">
-                <label className="campo-etiqueta" htmlFor="hs-token">Token</label>
+                <label className="campo-etiqueta" htmlFor="hs-credencial">
+                  {metodoHandshake === 'TOKEN' ? 'Token del tutor' : 'Código corto del tutor'}
+                </label>
                 <input
-                  id="hs-token"
-                  value={token}
-                  onChange={(e) => setToken(e.target.value)}
+                  id="hs-credencial"
+                  name={metodoHandshake === 'TOKEN' ? 'token' : 'codigoCorto'}
+                  type="text"
+                  inputMode={metodoHandshake === 'TOKEN' ? 'text' : 'numeric'}
+                  autoComplete={metodoHandshake === 'TOKEN' ? 'off' : 'one-time-code'}
+                  pattern={metodoHandshake === 'TOKEN' ? '[0-9a-f]{32}' : '[0-9]{6}'}
+                  minLength={metodoHandshake === 'TOKEN' ? 32 : 6}
+                  maxLength={metodoHandshake === 'TOKEN' ? 32 : 6}
+                  value={metodoHandshake === 'TOKEN' ? token : codigoCorto}
+                  aria-describedby="hs-credencial-ayuda"
+                  onChange={(e) => {
+                    if (metodoHandshake === 'TOKEN') setToken(e.target.value)
+                    else setCodigoCorto(e.target.value)
+                  }}
                   required
                   autoCorrect="off"
                   autoCapitalize="none"
+                  spellCheck={false}
                 />
-              </div>
-              <div className="campo">
-                <label className="campo-etiqueta" htmlFor="hs-codigo">Código corto</label>
-                <input
-                  id="hs-codigo"
-                  value={codigoCorto}
-                  onChange={(e) => setCodigoCorto(e.target.value)}
-                  required
-                  autoCorrect="off"
-                  autoCapitalize="none"
-                />
+                <p id="hs-credencial-ayuda" className="campo-pista">
+                  {metodoHandshake === 'TOKEN'
+                    ? 'Ingresa el token de 32 caracteres que te compartió el tutor.'
+                    : 'Ingresa el código de seis dígitos que te compartió el tutor.'}
+                </p>
               </div>
               <div className="campo">
                 <label className="campo-etiqueta" htmlFor="hs-foto">
