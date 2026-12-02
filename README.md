@@ -258,3 +258,21 @@ mayúsculas/minúsculas ni espacios al inicio o al final.
 
 La migración Flyway V5 habilita reportes automáticos sin autor participante e incorpora
 un índice para localizar confirmaciones vencidas.
+
+### Solicitudes de tutoría y acuerdo de horario
+
+Desde **Explorar**, el aprendiz puede solicitar una oferta. La solicitud aparece en
+**Mis sesiones** para ambas personas; el tutor propone una fecha y hora y, si el aprendiz
+confirma, el sistema reserva las horas y la sesión queda en estado `RESERVADA`. La sesión
+no inicia hasta que ambos se encuentren y completen el handshake habitual. Cualquiera de
+las dos personas puede cancelar una solicitud o rechazar el horario antes de confirmarlo.
+
+| Método | Ruta | Propósito |
+|--------|------|-----------|
+| `POST` | `/api/v1/catalogo/ofertas/{ofertaId}/solicitudes` | Solicitar una tutoría publicada |
+| `POST` | `/api/v1/sesiones/{sesionId}/propuesta-horario` | El tutor propone `iniciaEn` y, opcionalmente, `lugarOEnlace` |
+| `POST` | `/api/v1/sesiones/{sesionId}/confirmacion-horario` | El aprendiz confirma la propuesta y reserva las horas |
+| `DELETE` | `/api/v1/sesiones/{sesionId}/inscripcion` | Cancelar o rechazar una solicitud/propuesta pendiente |
+
+La migración Flyway V7 agrega los estados `SOLICITADA` y `HORARIO_PROPUESTO`; las horas
+solo se reservan al confirmar el horario.

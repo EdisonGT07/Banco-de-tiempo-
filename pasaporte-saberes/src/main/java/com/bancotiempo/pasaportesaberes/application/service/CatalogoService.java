@@ -159,6 +159,56 @@ public final class CatalogoService implements CatalogoUseCases {
     }
 
     @Override
+    public Sesion solicitarTutoria(SolicitarTutoria solicitud) {
+        if (solicitud == null || solicitud.ofertaId() == null
+                || solicitud.ofertaId() <= 0) {
+            throw error(ErrorAplicacionException.Codigo.VALIDACION,
+                    "La oferta que quieres solicitar es obligatoria");
+        }
+        return unidadDeTrabajo.ejecutar(() -> {
+            if (solicitud.personaId() == null || solicitud.personaId() <= 0) {
+                throw error(ErrorAplicacionException.Codigo.VALIDACION,
+                        "El aprendiz de la solicitud es obligatorio");
+            }
+            Persona aprendiz = usuarios.bloquearPersonaPorId(solicitud.personaId())
+                    .orElseThrow(() -> noEncontrado("No se encontró la persona"));
+            aprendiz.validarPuedeParticipar(reloj.ahora());
+            Oferta oferta = ofertas.buscarPorId(solicitud.ofertaId())
+                    .orElseThrow(() -> noEncontrado("No se encontró la oferta"));
+            if (!oferta.activa()) {
+                throw error(ErrorAplicacionException.Codigo.CONFLICTO,
+                        "No se pueden solicitar tutorías desde una oferta inactiva");
+            }
+            if (mismaPersona(aprendiz, oferta.tutor())) {
+                throw error(ErrorAplicacionException.Codigo.VALIDACION,
+                        "No puedes solicitar tu propia tutoría");
+            }
+            oferta.tutor().validarPuedeParticipar(reloj.ahora());
+            boolean solicitudPendiente = sesiones.listarPorPersona(aprendiz.getId()).stream()
+                    .anyMatch(sesion -> Objects.equals(sesion.oferta().id(), oferta.id())
+                            && (sesion.estado() == Sesion.EstadoSesion.SOLICITADA
+                            || sesion.estado() == Sesion.EstadoSesion.HORARIO_PROPUESTO));
+            if (solicitudPendiente) {
+                throw error(ErrorAplicacionException.Codigo.CONFLICTO,
+                        "Ya tienes una solicitud pendiente para esta tutoría");
+            }
+            return sesiones.guardar(new Sesion(
+                    null,
+                    oferta,
+                    aprendiz,
+                    null,
+                    null,
+                    Sesion.EstadoSesion.SOLICITADA,
+                    null,
+                    null,
+                    null,
+                    0,
+                    reloj.ahora()
+            ));
+        });
+    }
+
+    @Override
     public QuererAprender registrarSolicitudAprendizaje(
             RegistrarSolicitudAprendizaje solicitud
     ) {

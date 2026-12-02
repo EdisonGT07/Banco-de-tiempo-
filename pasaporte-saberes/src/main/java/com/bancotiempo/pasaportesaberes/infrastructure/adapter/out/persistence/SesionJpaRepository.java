@@ -29,6 +29,7 @@ public interface SesionJpaRepository extends JpaRepository<SesionJpaEntity, Long
             FROM sesion s
             JOIN oferta o ON o.id = s.oferta_id
             WHERE s.estado = 'PROGRAMADA'
+              AND s.aprendiz_id IS NULL
               AND s.prioritaria = FALSE
               AND s.inicia_en > :ahora
               AND o.activa = TRUE
@@ -45,10 +46,11 @@ public interface SesionJpaRepository extends JpaRepository<SesionJpaEntity, Long
             FROM sesion s
             JOIN oferta o ON o.id = s.oferta_id
             WHERE (s.aprendiz_id = :personaId OR o.tutor_id = :personaId)
-              AND s.estado IN ('PROGRAMADA', 'RESERVADA', 'EN_CURSO',
+              AND s.estado IN ('SOLICITADA', 'HORARIO_PROPUESTO',
+                               'PROGRAMADA', 'RESERVADA', 'EN_CURSO',
                                'PENDIENTE_CONFIRMACION', 'EXPIRADA', 'DISPUTADA')
               AND (s.estado <> 'PROGRAMADA' OR s.inicia_en > :ahora)
-            ORDER BY s.inicia_en
+            ORDER BY COALESCE(s.inicia_en, s.creada_en)
             """, nativeQuery = true)
     List<SesionJpaEntity> findAllActivasForPersona(
             @Param("personaId") Long personaId,

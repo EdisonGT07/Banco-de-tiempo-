@@ -27,6 +27,8 @@ public record Sesion(
     Long resueltoPorAdminId
 ) {
     public enum EstadoSesion {
+        SOLICITADA,
+        HORARIO_PROPUESTO,
         PROGRAMADA,
         RESERVADA,
         EN_CURSO,
@@ -83,9 +85,20 @@ public record Sesion(
         if (oferta == null || oferta.tutor() == null) {
             throw new SesionInvalidaException("La sesión debe tener una oferta con tutor");
         }
-        if (iniciaEn == null || creadaEn == null || estado == null) {
+        if (creadaEn == null || estado == null) {
             throw new SesionInvalidaException(
-                    "La fecha de inicio, creación y el estado son obligatorios");
+                    "La fecha de creación y el estado son obligatorios");
+        }
+        if ((iniciaEn == null && estado != EstadoSesion.SOLICITADA
+                && estado != EstadoSesion.CANCELADA)
+                || (estado == EstadoSesion.SOLICITADA && iniciaEn != null)) {
+            throw new SesionInvalidaException(
+                    "Solo una solicitud sin horario o cancelada antes de proponerlo "
+                            + "puede carecer de fecha de inicio");
+        }
+        if (estado == EstadoSesion.SOLICITADA && lugarOEnlace != null) {
+            throw new SesionInvalidaException(
+                    "Una solicitud sin horario no puede tener lugar o enlace");
         }
         if (aprendiz != null && mismaPersona(aprendiz, oferta.tutor())) {
             throw new SesionInvalidaException("El tutor no puede ser el aprendiz de su sesión");
@@ -196,8 +209,59 @@ public record Sesion(
         );
     }
 
+    public Sesion proponerHorario(
+            Persona actor,
+            OffsetDateTime nuevoInicio,
+            String nuevoLugarOEnlace
+    ) {
+        exigirEstado(EstadoSesion.SOLICITADA);
+        if (!mismaPersona(actor, oferta.tutor())) {
+            throw new SesionInvalidaException(
+                    "Solo el tutor puede proponer el horario");
+        }
+        if (nuevoInicio == null) {
+            throw new SesionInvalidaException("La fecha y hora propuestas son obligatorias");
+        }
+        return new Sesion(
+                id,
+                oferta,
+                aprendiz,
+                nuevoInicio,
+                nuevoLugarOEnlace,
+                EstadoSesion.HORARIO_PROPUESTO,
+                null,
+                null,
+                null,
+                version + 1,
+                creadaEn,
+                null,
+                null,
+                null,
+                null,
+                prioritaria,
+                sesionOrigenId,
+                null
+        );
+    }
+
+    public Sesion confirmarHorario(Persona actor) {
+        exigirEstado(EstadoSesion.HORARIO_PROPUESTO);
+        if (!mismaPersona(actor, aprendiz)) {
+            throw new SesionInvalidaException(
+                    "Solo el aprendiz asignado puede confirmar el horario");
+        }
+        return nueva(
+                aprendiz,
+                EstadoSesion.RESERVADA,
+                null,
+                null,
+                null
+        );
+    }
+
     public boolean ocupaAgenda() {
-        return estado == EstadoSesion.PROGRAMADA
+        return estado == EstadoSesion.HORARIO_PROPUESTO
+                || estado == EstadoSesion.PROGRAMADA
                 || estado == EstadoSesion.RESERVADA
                 || estado == EstadoSesion.EN_CURSO
                 || estado == EstadoSesion.PENDIENTE_CONFIRMACION
@@ -274,11 +338,15 @@ public record Sesion(
             throw new SesionInvalidaException(
                     "La persona que cancela debe tener un id válido");
         }
-        if (estado != EstadoSesion.PROGRAMADA && estado != EstadoSesion.RESERVADA) {
+        boolean solicitudPendiente = estado == EstadoSesion.SOLICITADA
+                || estado == EstadoSesion.HORARIO_PROPUESTO;
+        if (!solicitudPendiente && estado != EstadoSesion.PROGRAMADA
+                && estado != EstadoSesion.RESERVADA) {
             throw new SesionInvalidaException(
-                    "Solo una sesión PROGRAMADA o RESERVADA puede cancelarse");
+                    "Solo una solicitud pendiente o sesión programada/reservada puede cancelarse");
         }
-        if (ahora == null || !ahora.isBefore(iniciaEn)) {
+        if (ahora == null || !solicitudPendiente
+                && (iniciaEn == null || !ahora.isBefore(iniciaEn))) {
             throw new SesionInvalidaException(
                     "La sesión solo puede cancelarse antes de la hora programada");
         }
@@ -404,7 +472,7 @@ public record Sesion(
 
     public boolean cancelacionTardia() {
         if (estado != EstadoSesion.CANCELADA || canceladaEn == null
-                || canceladaPorId == null) {
+                || canceladaPorId == null || iniciaEn == null) {
             return false;
         }
         Duration anticipacion = Duration.between(canceladaEn, iniciaEn);

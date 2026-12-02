@@ -13,6 +13,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -79,6 +80,20 @@ public class CatalogoRestController {
                 request.iniciaEn(),
                 request.lugarOEnlace()
         )));
+    }
+
+    @PostMapping("/ofertas/{ofertaId}/solicitudes")
+    @ResponseStatus(HttpStatus.CREATED)
+    public RespuestasApi.SesionResponse solicitarTutoria(
+            @PathVariable Long ofertaId,
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        return RespuestasApi.sesion(catalogo.solicitarTutoria(
+                new CatalogoUseCases.SolicitarTutoria(
+                        IdentidadAutenticada.usuarioId(jwt),
+                        ofertaId
+                )
+        ));
     }
 
     @PostMapping("/solicitudes-aprendizaje")

@@ -45,7 +45,7 @@ export interface SesionResumen {
   nombreAprendiz: string | null
   habilidad: string
   duracionHoras: number
-  iniciaEn: string
+  iniciaEn: string | null
   lugarOEnlace: string | null
   estado: string
   prioritaria: boolean
@@ -108,6 +108,23 @@ export function consultarSesionesActivas(): Promise<SesionResumen[]> {
 
 export function inscribirseSesion(sesionId: number): Promise<Sesion> {
   return apiRequest<Sesion>(`/sesiones/${sesionId}/inscripcion`, { method: 'POST' })
+}
+
+export function proponerHorario(
+  sesionId: number,
+  iniciaEn: string,
+  lugarOEnlace?: string,
+): Promise<Sesion> {
+  return apiRequest<Sesion>(`/sesiones/${sesionId}/propuesta-horario`, {
+    method: 'POST',
+    body: JSON.stringify({ iniciaEn, lugarOEnlace: lugarOEnlace || null }),
+  })
+}
+
+export function confirmarHorario(sesionId: number): Promise<Sesion> {
+  return apiRequest<Sesion>(`/sesiones/${sesionId}/confirmacion-horario`, {
+    method: 'POST',
+  })
 }
 
 export function cancelarInscripcion(sesionId: number): Promise<Sesion> {

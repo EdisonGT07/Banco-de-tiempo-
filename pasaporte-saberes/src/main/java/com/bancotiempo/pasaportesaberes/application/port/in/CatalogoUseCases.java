@@ -17,6 +17,8 @@ public interface CatalogoUseCases {
 
     Sesion crearSesion(CrearSesion solicitud);
 
+    Sesion solicitarTutoria(SolicitarTutoria solicitud);
+
     QuererAprender registrarSolicitudAprendizaje(RegistrarSolicitudAprendizaje solicitud);
 
     record HabilidadPublica(Long id, String nombre, String categoria) {
@@ -43,6 +45,9 @@ public interface CatalogoUseCases {
             OffsetDateTime iniciaEn,
             String lugarOEnlace
     ) {
+    }
+
+    record SolicitarTutoria(Long personaId, Long ofertaId) {
     }
 
     record RegistrarSolicitudAprendizaje(Long personaId, Long habilidadId) {

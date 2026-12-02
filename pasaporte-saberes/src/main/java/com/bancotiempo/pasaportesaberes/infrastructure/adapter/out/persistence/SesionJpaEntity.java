@@ -26,7 +26,7 @@ public class SesionJpaEntity {
     @Column(name = "aprendiz_id")
     private Long aprendizId;
 
-    @Column(name = "inicia_en", nullable = false)
+    @Column(name = "inicia_en")
     private OffsetDateTime iniciaEn;
 
     @Column(name = "lugar_o_enlace", length = 300)

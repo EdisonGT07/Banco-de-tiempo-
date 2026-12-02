@@ -6,6 +6,7 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -88,6 +89,31 @@ public class SesionesRestController {
                         sesionId
                 )
         );
+    }
+
+    @PostMapping("/{sesionId}/propuesta-horario")
+    public RespuestasApi.SesionResponse proponerHorario(
+            @PathVariable Long sesionId,
+            @Valid @RequestBody PropuestaHorarioRequest request,
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        return RespuestasApi.sesion(sesiones.proponerHorario(
+                IdentidadAutenticada.usuarioId(jwt),
+                sesionId,
+                request.iniciaEn(),
+                request.lugarOEnlace()
+        ));
+    }
+
+    @PostMapping("/{sesionId}/confirmacion-horario")
+    public RespuestasApi.SesionResponse confirmarHorario(
+            @PathVariable Long sesionId,
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        return RespuestasApi.sesion(sesiones.confirmarHorario(
+                IdentidadAutenticada.usuarioId(jwt),
+                sesionId
+        ));
     }
 
     @DeleteMapping("/{sesionId}/inscripcion")
@@ -192,6 +218,12 @@ public class SesionesRestController {
     }
 
     public record ReportarProblemaRequest(@NotBlank String motivo) {
+    }
+
+    public record PropuestaHorarioRequest(
+            @NotNull java.time.OffsetDateTime iniciaEn,
+            @Size(max = 300) String lugarOEnlace
+    ) {
     }
 
     public record InasistenciaRequest(@NotNull Sesion.Inasistente inasistente) {

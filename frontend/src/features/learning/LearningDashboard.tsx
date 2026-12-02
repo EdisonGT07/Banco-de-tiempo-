@@ -20,6 +20,7 @@ import {
   listarHabilidades,
   obtenerSugerencias,
   registrarInteresAprendizaje,
+  solicitarTutoria as crearSolicitudTutoria,
 } from '../../services/catalogo'
 import type {
   Habilidad,
@@ -80,6 +81,8 @@ export function LearningDashboard() {
   const [categorias, setCategorias] = useState<Map<string, string>>(new Map())
   const [habilidadesSolicitadas, setHabilidadesSolicitadas] = useState<Set<number>>(new Set())
   const [solicitandoHabilidad, setSolicitandoHabilidad] = useState<number | null>(null)
+  const [tutoriasSolicitadas, setTutoriasSolicitadas] = useState<Set<number>>(new Set())
+  const [solicitandoTutoria, setSolicitandoTutoria] = useState<number | null>(null)
 
   /* Mapa habilidad → categoría (para iconos) */
   useEffect(() => {
@@ -215,6 +218,20 @@ export function LearningDashboard() {
       toast('error', mensaje)
     } finally {
       setSolicitandoHabilidad(null)
+    }
+  }
+
+  async function solicitarTutoria(oferta: Oferta) {
+    setSolicitandoTutoria(oferta.ofertaId)
+    try {
+      await crearSolicitudTutoria(oferta.ofertaId)
+      setTutoriasSolicitadas((anteriores) =>
+        new Set(anteriores).add(oferta.ofertaId))
+      toast('exito', 'Solicitud enviada. El tutor la verá en Mis sesiones.')
+    } catch (error) {
+      toast('error', mostrarError(error))
+    } finally {
+      setSolicitandoTutoria(null)
     }
   }
 
@@ -503,6 +520,12 @@ export function LearningDashboard() {
                           <TarjetaOferta
                             oferta={oferta}
                             categoria={categorias.get(oferta.habilidad) ?? ''}
+                            permiteSolicitud={
+                              perfil.tipoCuenta === 'PERSONA' && oferta.tutorId !== perfil.id
+                            }
+                            solicitudEnviada={tutoriasSolicitadas.has(oferta.ofertaId)}
+                            solicitando={solicitandoTutoria === oferta.ofertaId}
+                            onSolicitar={() => void solicitarTutoria(oferta)}
                             key={oferta.ofertaId}
                           />
                         ))}
@@ -578,9 +601,17 @@ function NavBoton({
 function TarjetaOferta({
   oferta,
   categoria,
+  permiteSolicitud,
+  solicitudEnviada,
+  solicitando,
+  onSolicitar,
 }: {
   oferta: Oferta
   categoria: string
+  permiteSolicitud: boolean
+  solicitudEnviada: boolean
+  solicitando: boolean
+  onSolicitar: () => void
 }) {
   return (
     <article className="oferta-card">
@@ -613,6 +644,20 @@ function TarjetaOferta({
           {oferta.rango && <span className="chip chip-primario">{oferta.rango}</span>}
           {oferta.nivelCredencial && <span className="chip chip-primario">{oferta.nivelCredencial}</span>}
         </div>
+      )}
+      {permiteSolicitud && (
+        <button
+          className="btn btn-primario"
+          type="button"
+          disabled={solicitudEnviada || solicitando}
+          onClick={onSolicitar}
+        >
+          {solicitudEnviada
+            ? 'Solicitud enviada'
+            : solicitando
+              ? 'Enviando solicitud…'
+              : 'Solicitar tutoría'}
+        </button>
       )}
     </article>
   )

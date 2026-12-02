@@ -41,6 +41,63 @@ class SesionTest {
     }
 
     @Test
+    void solicitudSoloSeReservaCuandoElAprendizConfirmaElHorarioPropuesto() {
+        Sesion solicitud = new Sesion(
+                null,
+                oferta,
+                aprendiz,
+                null,
+                null,
+                Sesion.EstadoSesion.SOLICITADA,
+                null,
+                null,
+                null,
+                0,
+                ahora
+        );
+
+        Sesion propuesta = solicitud.proponerHorario(
+                tutor,
+                ahora.plusDays(1),
+                "https://reunion.example"
+        );
+
+        assertThat(propuesta.estado()).isEqualTo(Sesion.EstadoSesion.HORARIO_PROPUESTO);
+        assertThat(propuesta.ocupaAgenda()).isTrue();
+        assertThatThrownBy(() -> propuesta.confirmarHorario(tutor))
+                .isInstanceOf(SesionInvalidaException.class);
+
+        Sesion reservada = propuesta.confirmarHorario(aprendiz);
+        assertThat(reservada.estado()).isEqualTo(Sesion.EstadoSesion.RESERVADA);
+        assertThat(reservada.iniciaEn()).isEqualTo(ahora.plusDays(1));
+    }
+
+    @Test
+    void soloElTutorPuedeProponerUnHorarioFuturoParaUnaSolicitud() {
+        Sesion solicitud = new Sesion(
+                null,
+                oferta,
+                aprendiz,
+                null,
+                null,
+                Sesion.EstadoSesion.SOLICITADA,
+                null,
+                null,
+                null,
+                0,
+                ahora
+        );
+
+        assertThatThrownBy(() -> solicitud.proponerHorario(
+                aprendiz,
+                ahora.plusDays(1),
+                null
+        )).isInstanceOf(SesionInvalidaException.class);
+        assertThatThrownBy(() -> solicitud.proponerHorario(tutor, null, null))
+                .isInstanceOf(SesionInvalidaException.class);
+    }
+
+    @Test
     void handshakeSoloIniciaLaSesionCuandoLoConfirmaElAprendiz() {
         Sesion enCurso = reservada().confirmarHandshake(aprendiz);
 

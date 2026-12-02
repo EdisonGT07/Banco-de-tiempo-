@@ -202,8 +202,39 @@ public final class SesionesService implements SesionesUseCases {
 
     @Override
     public Sesion inscribirseEnSesion(Long aprendizId, Long sesionId) {
+        return reservarSesion(aprendizId, sesionId, false);
+    }
+
+    @Override
+    public Sesion confirmarHorario(Long aprendizId, Long sesionId) {
+        return reservarSesion(aprendizId, sesionId, true);
+    }
+
+    private Sesion reservarSesion(
+            Long aprendizId,
+            Long sesionId,
+            boolean confirmarHorarioPropuesto
+    ) {
         return unidadDeTrabajo.ejecutar(() -> {
             Sesion sesion = buscarSesion(sesionId);
+            if (confirmarHorarioPropuesto) {
+                boolean esAprendizAsignado = mismaPersona(
+                        sesion.aprendiz(),
+                        buscarPersona(aprendizId)
+                );
+                if (!esAprendizAsignado) {
+                    throw noAutorizado(
+                            "Solo el aprendiz asignado puede confirmar el horario propuesto");
+                }
+                if (sesion.estado() != Sesion.EstadoSesion.HORARIO_PROPUESTO
+                        && sesion.estado() != Sesion.EstadoSesion.RESERVADA) {
+                    throw conflicto("No hay un horario pendiente de confirmación");
+                }
+            } else if (sesion.estado() != Sesion.EstadoSesion.PROGRAMADA
+                    && (sesion.estado() != Sesion.EstadoSesion.RESERVADA
+                    || !mismaPersona(sesion.aprendiz(), buscarPersona(aprendizId)))) {
+                throw conflicto("Solo se pueden reservar sesiones disponibles");
+            }
             Map<Long, Persona> participantes = bloquearParticipantes(
                     aprendizId,
                     sesion.oferta().tutor().getId()
@@ -257,7 +288,9 @@ public final class SesionesService implements SesionesUseCases {
                 throw conflicto("La clave de reserva ya fue utilizada");
             }
 
-            Sesion reservada = sesion.reservar(aprendiz);
+            Sesion reservada = confirmarHorarioPropuesto
+                    ? sesion.confirmarHorario(aprendiz)
+                    : sesion.reservar(aprendiz);
             Transaccion reserva = new Transaccion(
                     null,
                     Transaccion.TipoTransaccion.RESERVA,
@@ -272,6 +305,54 @@ public final class SesionesService implements SesionesUseCases {
             billeteras.guardar(wallet);
             transacciones.guardar(reserva);
             return sesiones.guardar(reservada);
+        });
+    }
+
+    @Override
+    public Sesion proponerHorario(
+            Long tutorId,
+            Long sesionId,
+            OffsetDateTime iniciaEn,
+            String lugarOEnlace
+    ) {
+        if (iniciaEn == null || !iniciaEn.isAfter(reloj.ahora())) {
+            throw error(ErrorAplicacionException.Codigo.VALIDACION,
+                    "El horario debe ser posterior al momento actual");
+        }
+        return unidadDeTrabajo.ejecutar(() -> {
+            Sesion sesion = buscarSesion(sesionId);
+            Map<Long, Persona> participantes = bloquearParticipantes(
+                    sesion.aprendiz().getId(),
+                    sesion.oferta().tutor().getId()
+            );
+            Persona tutor = participantes.get(tutorId);
+            if (tutor == null || !mismaPersona(tutor, sesion.oferta().tutor())) {
+                throw noAutorizado("Solo el tutor de la oferta puede proponer un horario");
+            }
+            Persona aprendiz = participantes.get(sesion.aprendiz().getId());
+            OffsetDateTime ahora = reloj.ahora();
+            tutor.validarPuedeParticipar(ahora);
+            aprendiz.validarPuedeParticipar(ahora);
+            ValidadorAgenda.validarSinCruce(
+                    sesiones.listarPorPersona(tutor.getId()),
+                    sesion.id(),
+                    iniciaEn,
+                    sesion.oferta().duracionHoras()
+            );
+            ValidadorAgenda.validarSinCruce(
+                    sesiones.listarPorPersona(aprendiz.getId()),
+                    sesion.id(),
+                    iniciaEn,
+                    sesion.oferta().duracionHoras()
+            );
+            Sesion propuesta = sesion.proponerHorario(
+                    tutor,
+                    iniciaEn,
+                    lugarOEnlace == null || lugarOEnlace.isBlank()
+                            ? null
+                            : lugarOEnlace.trim()
+            );
+            return sesiones.guardar(propuesta);
         });
     }
 

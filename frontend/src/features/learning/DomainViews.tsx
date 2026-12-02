@@ -4,6 +4,7 @@ import { consultarBilletera, retirarDelFondo } from '../../services/horas'
 import type { Billetera } from '../../services/horas'
 import {
   cancelarInscripcion,
+  confirmarHorario,
   confirmarFin,
   confirmarHandshake,
   consultarDisponibilidadPrioritaria,
@@ -12,6 +13,7 @@ import {
   consultarSesionesDisponibles,
   iniciarHandshake,
   inscribirseSesion,
+  proponerHorario,
   reportarInasistencia,
   reportarProblema,
 } from '../../services/sesiones'
@@ -29,6 +31,7 @@ import type { Habilidad, NuevaOferta } from '../../services/catalogo'
 import { calificarSesion } from '../../services/reputacion'
 import { Alerta } from '../../components/ui'
 import { Star } from 'lucide-react'
+import { useAuth } from '../../auth/useAuth'
 
 export type VistaDominio =
   | 'inicio'
@@ -39,6 +42,21 @@ export type VistaDominio =
   | 'pasaporte'
   | 'publicar'
   | 'administracion'
+
+type TemporalApi = typeof import('temporal-polyfill').Temporal
+
+async function convertirFechaLocalAISO(fechaLocal: string): Promise<string> {
+  const temporalNativo = (
+    globalThis as typeof globalThis & { Temporal?: TemporalApi }
+  ).Temporal
+  const temporal = temporalNativo ?? (await import('temporal-polyfill')).Temporal
+  return temporal.ZonedDateTime.from(
+    `${fechaLocal}[${temporal.Now.timeZoneId()}]`,
+    { disambiguation: 'reject' },
+  )
+    .toInstant()
+    .toString()
+}
 
 /* ============================================================
    PUBLICAR OFERTA
@@ -363,6 +381,7 @@ export function VistaBilletera() {
    SESIONES (rediseñada como panel de operaciones)
    ============================================================ */
 export function VistaSesiones() {
+  const { perfil } = useAuth()
   const [sesionId, setSesionId] = useState('')
   const [sesionCalificarId, setSesionCalificarId] = useState('')
   const [inasistente, setInasistente] = useState<'TUTOR' | 'APRENDIZ'>('APRENDIZ')
@@ -379,6 +398,7 @@ export function VistaSesiones() {
     useState<SesionPrioritaria[]>([])
   const [sesionesDisponibles, setSesionesDisponibles] = useState<SesionResumen[]>([])
   const [sesionesActivas, setSesionesActivas] = useState<SesionResumen[]>([])
+  const [solicitudesTutoria, setSolicitudesTutoria] = useState<SesionResumen[]>([])
   const [historialSesiones, setHistorialSesiones] = useState<HistorialSesion[]>([])
   const [cargandoSesiones, setCargandoSesiones] = useState(true)
   const [cargandoPrioritarias, setCargandoPrioritarias] = useState(true)
@@ -408,13 +428,17 @@ export function VistaSesiones() {
     historial: HistorialSesion[],
   ) => {
     setSesionesDisponibles(disponibles)
-    setSesionesActivas(activas)
+    setSolicitudesTutoria(activas.filter((sesion) =>
+      sesion.estado === 'SOLICITADA' || sesion.estado === 'HORARIO_PROPUESTO'))
+    const sesionesGestionables = activas.filter((sesion) =>
+      sesion.estado !== 'SOLICITADA' && sesion.estado !== 'HORARIO_PROPUESTO')
+    setSesionesActivas(sesionesGestionables)
     setHistorialSesiones(historial)
     setSesionId((actual) =>
-      activas.some((item) => String(item.sesionId) === actual)
+      sesionesGestionables.some((item) => String(item.sesionId) === actual)
         ? actual
-        : activas[0]
-          ? String(activas[0].sesionId)
+        : sesionesGestionables[0]
+          ? String(sesionesGestionables[0].sesionId)
           : '',
     )
     setSesionCalificarId((actual) =>
@@ -582,6 +606,41 @@ export function VistaSesiones() {
     await cargarDisponibilidadPrioritaria()
   }
 
+  async function enviarPropuestaHorario(
+    event: FormEvent<HTMLFormElement>,
+    solicitud: SesionResumen,
+  ) {
+    event.preventDefault()
+    const datos = new FormData(event.currentTarget)
+    const fechaLocal = String(datos.get('iniciaEn') ?? '')
+    if (!fechaLocal) {
+      setError('Selecciona una fecha y hora válidas.')
+      return
+    }
+    let iniciaEn: string
+    try {
+      iniciaEn = await convertirFechaLocalAISO(fechaLocal)
+    } catch (problema) {
+      setError(
+        problema instanceof RangeError
+          ? 'Esa hora no existe o es ambigua en tu zona horaria. Elige otra.'
+          : problema instanceof Error
+            ? problema.message
+            : 'No se pudo interpretar la fecha y hora.',
+      )
+      return
+    }
+    const lugarOEnlace = String(datos.get('lugarOEnlace') ?? '').trim()
+    await ejecutarYRecargar(
+      () => proponerHorario(
+        solicitud.sesionId,
+        iniciaEn,
+        lugarOEnlace || undefined,
+      ),
+      'Horario propuesto. El aprendiz debe confirmarlo para reservar la sesión.',
+    )
+  }
+
   return (
     <section className="dominio-vista">
       <div className="dominio-cabecera">
@@ -594,6 +653,130 @@ export function VistaSesiones() {
       <div className="sesiones-layout">
         {/* Columna izquierda: acciones directas */}
         <div style={{ display: 'grid', gap: 'var(--esp-5)' }}>
+
+          <section className="panel" aria-labelledby="solicitudes-tutoria-titulo">
+            <h3 id="solicitudes-tutoria-titulo">Solicitudes de tutoría</h3>
+            <p>Acuerda la fecha y hora antes de reservar la sesión.</p>
+            {cargandoSesiones ? (
+              <p role="status">Cargando solicitudes…</p>
+            ) : solicitudesTutoria.length === 0 ? (
+              <p>No tienes solicitudes de tutoría pendientes.</p>
+            ) : (
+              <ul style={{ display: 'grid', gap: 'var(--esp-3)', paddingLeft: '1.25rem' }}>
+                {solicitudesTutoria.map((solicitud) => {
+                  const esTutor = solicitud.tutorId === perfil?.id
+                  const esperaPropuesta = solicitud.estado === 'SOLICITADA'
+                  return (
+                    <li key={solicitud.sesionId}>
+                      <article>
+                        <h4>{solicitud.habilidad}</h4>
+                        <p>
+                          {esTutor
+                            ? `Solicitud de ${solicitud.nombreAprendiz ?? 'un aprendiz'}`
+                            : `Tutor: ${solicitud.nombreTutor}`}
+                          {' · '}{solicitud.duracionHoras} horas
+                        </p>
+                        {solicitud.iniciaEn && (
+                          <p>
+                            Horario propuesto:{' '}
+                            {new Date(solicitud.iniciaEn).toLocaleString('es-CO')}
+                          </p>
+                        )}
+                        {esperaPropuesta && !esTutor && (
+                          <p>Esperando que el tutor proponga una fecha y hora.</p>
+                        )}
+                        {!esperaPropuesta && esTutor && (
+                          <p>Esperando que el aprendiz confirme este horario.</p>
+                        )}
+                        {solicitud.lugarOEnlace && <p>{solicitud.lugarOEnlace}</p>}
+
+                        {esperaPropuesta && esTutor && (
+                          <form
+                            aria-labelledby={`proponer-horario-${solicitud.sesionId}`}
+                            onSubmit={(event) => void enviarPropuestaHorario(event, solicitud)}
+                          >
+                            <h4 id={`proponer-horario-${solicitud.sesionId}`}>
+                              Propón una fecha y hora
+                            </h4>
+                            <div className="campo">
+                              <label
+                                className="campo-etiqueta"
+                                htmlFor={`fecha-solicitud-${solicitud.sesionId}`}
+                              >
+                                Fecha y hora
+                              </label>
+                              <p
+                                id={`fecha-solicitud-ayuda-${solicitud.sesionId}`}
+                                className="campo-pista"
+                              >
+                                Se interpretará en la zona horaria de tu dispositivo.
+                              </p>
+                              <input
+                                id={`fecha-solicitud-${solicitud.sesionId}`}
+                                name="iniciaEn"
+                                type="datetime-local"
+                                aria-describedby={`fecha-solicitud-ayuda-${solicitud.sesionId}`}
+                                required
+                              />
+                            </div>
+                            <div className="campo">
+                              <label
+                                className="campo-etiqueta"
+                                htmlFor={`lugar-solicitud-${solicitud.sesionId}`}
+                              >
+                                Lugar o enlace <span className="campo-opcional">(opcional)</span>
+                              </label>
+                              <input
+                                id={`lugar-solicitud-${solicitud.sesionId}`}
+                                name="lugarOEnlace"
+                                type="text"
+                                maxLength={300}
+                              />
+                            </div>
+                            <button
+                              className="btn btn-primario"
+                              type="submit"
+                              disabled={procesando}
+                            >
+                              Proponer horario
+                            </button>
+                          </form>
+                        )}
+
+                        {!esperaPropuesta && !esTutor && (
+                          <button
+                            className="btn btn-primario"
+                            type="button"
+                            disabled={procesando}
+                            onClick={() => void ejecutarYRecargar(
+                              () => confirmarHorario(solicitud.sesionId),
+                              'Horario confirmado. La sesión quedó reservada.',
+                            )}
+                          >
+                            Confirmar horario y reservar
+                          </button>
+                        )}
+
+                        <button
+                          className="btn btn-fantasma"
+                          type="button"
+                          disabled={procesando}
+                          onClick={() => void ejecutarYRecargar(
+                            () => cancelarInscripcion(solicitud.sesionId),
+                            esTutor ? 'Solicitud rechazada.' : 'Solicitud cancelada.',
+                          )}
+                        >
+                          {esTutor
+                            ? esperaPropuesta ? 'Rechazar solicitud' : 'Cancelar propuesta'
+                            : esperaPropuesta ? 'Cancelar solicitud' : 'Rechazar horario'}
+                        </button>
+                      </article>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </section>
 
           <section className="panel" aria-labelledby="sesiones-disponibles-titulo">
             <h3 id="sesiones-disponibles-titulo">Sesiones disponibles</h3>
@@ -610,7 +793,9 @@ export function VistaSesiones() {
                       <strong>{disponible.habilidad}</strong>
                       <p>
                         Tutor: {disponible.nombreTutor} · {disponible.duracionHoras} horas ·{' '}
-                        {new Date(disponible.iniciaEn).toLocaleString('es-CO')}
+                        {disponible.iniciaEn
+                          ? new Date(disponible.iniciaEn).toLocaleString('es-CO')
+                          : 'Horario pendiente'}
                       </p>
                       {disponible.lugarOEnlace && <p>{disponible.lugarOEnlace}</p>}
                       <button
@@ -693,7 +878,9 @@ export function VistaSesiones() {
                 {sesionesActivas.map((activa) => (
                   <option key={activa.sesionId} value={activa.sesionId}>
                     #{activa.sesionId} · {activa.habilidad} · {activa.estado} ·{' '}
-                    {new Date(activa.iniciaEn).toLocaleString('es-CO')}
+                  {activa.iniciaEn
+                    ? new Date(activa.iniciaEn).toLocaleString('es-CO')
+                    : 'Horario pendiente'}
                   </option>
                 ))}
               </select>
@@ -781,7 +968,12 @@ export function VistaSesiones() {
                 <strong style={{ color: 'var(--tinta)', display: 'block', marginBottom: 'var(--esp-1)' }}>
                   Estado: {sesionSeleccionada.estado}
                 </strong>
-                <span>Inicio: {new Date(sesionSeleccionada.iniciaEn).toLocaleString('es-CO')}</span>
+                <span>
+                  Inicio:{' '}
+                  {sesionSeleccionada.iniciaEn
+                    ? new Date(sesionSeleccionada.iniciaEn).toLocaleString('es-CO')
+                    : 'Horario pendiente'}
+                </span>
               </div>
             )}
           </form>

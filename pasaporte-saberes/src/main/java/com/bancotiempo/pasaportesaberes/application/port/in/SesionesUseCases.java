@@ -19,6 +19,15 @@ public interface SesionesUseCases {
 
     Sesion inscribirseEnSesion(Long aprendizId, Long sesionId);
 
+    Sesion proponerHorario(
+            Long tutorId,
+            Long sesionId,
+            OffsetDateTime iniciaEn,
+            String lugarOEnlace
+    );
+
+    Sesion confirmarHorario(Long aprendizId, Long sesionId);
+
     Sesion cancelarInscripcion(Long actorId, Long sesionId);
 
     Handshake iniciarHandshake(Long tutorId, Long sesionId);

@@ -1,4 +1,5 @@
 import { apiRequest } from './api'
+import type { Sesion } from './sesiones'
 
 export type Modalidad = 'PRESENCIAL' | 'VIRTUAL'
 
@@ -96,6 +97,12 @@ export function registrarInteresAprendizaje(
   return apiRequest<InteresAprendizaje>('/catalogo/solicitudes-aprendizaje', {
     method: 'POST',
     body: JSON.stringify({ habilidadId }),
+  })
+}
+
+export function solicitarTutoria(ofertaId: number): Promise<Sesion> {
+  return apiRequest<Sesion>(`/catalogo/ofertas/${ofertaId}/solicitudes`, {
+    method: 'POST',
   })
 }
 

@@ -13,6 +13,7 @@ import java.util.Optional;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -83,6 +84,34 @@ class CatalogoServiceTest {
                 null
         ))).isInstanceOf(ErrorAplicacionException.class);
         verify(sesiones, never()).guardar(any());
+    }
+
+    @Test
+    void creaSolicitudDeTutoriaSinReservarHorasNiHorario() {
+        RepositorioUsuario usuarios = mock(RepositorioUsuario.class);
+        RepositorioOferta ofertas = mock(RepositorioOferta.class);
+        RepositorioSesion sesiones = mock(RepositorioSesion.class);
+        Persona aprendiz = persona(12L);
+        when(usuarios.bloquearPersonaPorId(aprendiz.getId()))
+                .thenReturn(Optional.of(aprendiz));
+        when(ofertas.buscarPorId(oferta.id())).thenReturn(Optional.of(oferta));
+        when(sesiones.listarPorPersona(aprendiz.getId())).thenReturn(List.of());
+        when(sesiones.guardar(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        CatalogoService servicio = servicio(
+                usuarios,
+                mock(RepositorioHabilidad.class),
+                ofertas,
+                sesiones
+        );
+
+        Sesion solicitud = servicio.solicitarTutoria(
+                new CatalogoUseCases.SolicitarTutoria(aprendiz.getId(), oferta.id())
+        );
+
+        assertThat(solicitud.estado()).isEqualTo(Sesion.EstadoSesion.SOLICITADA);
+        assertThat(solicitud.aprendiz()).isSameAs(aprendiz);
+        assertThat(solicitud.iniciaEn()).isNull();
+        verify(sesiones).guardar(any(Sesion.class));
     }
 
     private CatalogoService servicio(
