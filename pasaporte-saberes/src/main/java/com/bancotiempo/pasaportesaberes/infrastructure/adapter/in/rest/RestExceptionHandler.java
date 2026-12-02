@@ -42,6 +42,7 @@ public class RestExceptionHandler {
                     ? HttpStatus.UNAUTHORIZED
                     : HttpStatus.FORBIDDEN;
             case VALIDACION -> HttpStatus.BAD_REQUEST;
+            case SERVICIO_NO_DISPONIBLE -> HttpStatus.SERVICE_UNAVAILABLE;
         };
         return respuesta(status, exception.getCodigo().name(), exception.getMessage(), request);
     }

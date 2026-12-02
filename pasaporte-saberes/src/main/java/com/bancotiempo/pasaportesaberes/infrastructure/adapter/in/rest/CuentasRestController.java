@@ -1,6 +1,7 @@
 package com.bancotiempo.pasaportesaberes.infrastructure.adapter.in.rest;
 
 import com.bancotiempo.pasaportesaberes.application.port.in.CuentasUseCases;
+import com.bancotiempo.pasaportesaberes.domain.model.AvatarPerfil;
 import com.bancotiempo.pasaportesaberes.domain.model.Persona;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
@@ -21,9 +22,13 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -87,6 +92,22 @@ public class CuentasRestController {
                         request.zona(),
                         request.estrato()
                 )
+        );
+    }
+
+    @PutMapping(path = "/me/avatar", consumes = "multipart/form-data")
+    @SecurityRequirement(name = "bearerAuth")
+    public CuentasUseCases.Perfil actualizarAvatar(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestPart(value = "foto", required = false) MultipartFile foto,
+            @RequestParam(value = "avatarPerfil", required = false)
+            AvatarPerfil avatarPerfil
+    ) throws IOException {
+        return cuentas.actualizarAvatar(
+                IdentidadAutenticada.usuarioId(jwt),
+                foto == null || foto.isEmpty() ? null : foto.getBytes(),
+                foto == null || foto.isEmpty() ? null : foto.getContentType(),
+                avatarPerfil
         );
     }
 

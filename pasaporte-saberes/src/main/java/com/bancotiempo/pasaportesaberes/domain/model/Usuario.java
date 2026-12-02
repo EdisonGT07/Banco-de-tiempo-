@@ -10,6 +10,8 @@ public abstract class Usuario {
     private String correo;
     private String contrasenaHash;
     private OffsetDateTime habeasDataEn;
+    private String rutaFotoPerfil;
+    private AvatarPerfil avatarPerfil;
 
     protected Usuario() {
     }
@@ -70,6 +72,27 @@ public abstract class Usuario {
 
     public OffsetDateTime getHabeasDataEn() {
         return habeasDataEn;
+    }
+
+    public String getRutaFotoPerfil() {
+        return rutaFotoPerfil;
+    }
+
+    public void setRutaFotoPerfil(String rutaFotoPerfil) {
+        if (rutaFotoPerfil != null
+                && (rutaFotoPerfil.isBlank() || rutaFotoPerfil.length() > 255)) {
+            throw new UsuarioInvalidoException(
+                    "La ruta de la foto de perfil no puede superar 255 caracteres");
+        }
+        this.rutaFotoPerfil = rutaFotoPerfil;
+    }
+
+    public AvatarPerfil getAvatarPerfil() {
+        return avatarPerfil;
+    }
+
+    public void setAvatarPerfil(AvatarPerfil avatarPerfil) {
+        this.avatarPerfil = avatarPerfil;
     }
 
     public void setHabeasDataEn(OffsetDateTime habeasDataEn) {

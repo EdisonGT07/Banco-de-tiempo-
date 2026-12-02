@@ -94,12 +94,17 @@ backend herede la configuración. No uses `*` como origen permitido.
 | Variable                        | Descripción                                 |
 |---------------------------------|---------------------------------------------|
 | `SUPABASE_URL`                  | URL base del proyecto Supabase (storage)    |
-| `SUPABASE_STORAGE_BUCKET`       | Bucket para evidencias (default: evidencias)|
-| `SUPABASE_SERVICE_ROLE_KEY`     | Service role key de Supabase                |
+| `SUPABASE_STORAGE_BUCKET`       | Bucket para evidencias y fotos de perfil (default: evidencias)|
+| `SUPABASE_SERVICE_ROLE_KEY`     | Service role key para subir imágenes y generar URLs firmadas |
 | `SMTP_HOST`                     | Servidor SMTP para notificaciones           |
 | `SMTP_PORT`                     | Puerto SMTP (default: 587)                  |
 | `SMTP_USERNAME`                 | Usuario SMTP                                |
 | `SMTP_PASSWORD`                 | Contraseña SMTP                             |
+
+Las fotos de perfil se guardan en la carpeta `perfiles/` del bucket y se muestran mediante
+URLs firmadas de acceso temporal. Para habilitar la carga de fotos, configura estas tres
+variables y asegúrate de que el bucket de Supabase exista. Si no se configura el almacenamiento,
+las cuentas aún pueden usar avatares genéricos.
 
 ---
 

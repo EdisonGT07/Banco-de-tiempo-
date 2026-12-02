@@ -7,7 +7,8 @@ public class ErrorAplicacionException extends RuntimeException {
         NO_ENCONTRADO,
         CONFLICTO,
         NO_AUTORIZADO,
-        VALIDACION
+        VALIDACION,
+        SERVICIO_NO_DISPONIBLE
     }
 
     private final Codigo codigo;

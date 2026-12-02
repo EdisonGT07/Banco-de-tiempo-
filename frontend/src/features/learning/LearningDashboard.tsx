@@ -13,6 +13,7 @@ import {
   WalletCards,
 } from 'lucide-react'
 import { useAuth } from '../../auth/useAuth'
+import { AvatarUsuario } from '../../components/AvatarUsuario'
 import { ApiError } from '../../services/api'
 import {
   buscarOfertas,
@@ -310,7 +311,11 @@ export function LearningDashboard() {
             aria-current={vistaActiva === 'perfil' ? 'page' : undefined}
             onClick={() => setVistaActiva('perfil')}
           >
-            <span className="avatar" aria-hidden="true">{iniciales(perfil.nombre)}</span>
+            <AvatarUsuario
+              nombre={perfil.nombre}
+              avatarPerfil={perfil.avatarPerfil}
+              fotoPerfilUrl={perfil.fotoPerfilUrl}
+            />
             <span className="sidebar-perfil-copia">
               <strong>{perfil.nombre}</strong>
               <small>{perfil.correo}</small>
@@ -318,7 +323,11 @@ export function LearningDashboard() {
           </button>
         ) : (
           <div className="sidebar-perfil">
-            <span className="avatar" aria-hidden="true">{iniciales(perfil.nombre)}</span>
+            <AvatarUsuario
+              nombre={perfil.nombre}
+              avatarPerfil={perfil.avatarPerfil}
+              fotoPerfilUrl={perfil.fotoPerfilUrl}
+            />
             <span className="sidebar-perfil-copia">
               <strong>{perfil.nombre}</strong>
               <small>{perfil.correo}</small>

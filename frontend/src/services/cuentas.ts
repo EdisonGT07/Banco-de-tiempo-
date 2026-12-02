@@ -2,6 +2,7 @@ import { apiRequest } from './api'
 
 export type Zona = 'URBANA' | 'RURAL'
 export type TipoCuenta = 'PERSONA' | 'ENTIDAD' | 'ADMIN'
+export type AvatarPerfil = 'INICIALES' | 'HOMBRE' | 'MUJER'
 
 export interface PerfilCuenta {
   id: number
@@ -15,6 +16,8 @@ export interface PerfilCuenta {
   tipoEntidad: string | null
   codigoInstitucional: string | null
   nivelAcceso: number | null
+  avatarPerfil: AvatarPerfil | null
+  fotoPerfilUrl: string | null
 }
 
 export interface RegistroCuenta {
@@ -63,5 +66,19 @@ export function actualizarMiPerfil(datos: ActualizarPerfil): Promise<PerfilCuent
   return apiRequest<PerfilCuenta>('/cuentas/me', {
     method: 'PUT',
     body: JSON.stringify(datos),
+  })
+}
+
+export function actualizarMiAvatar(
+  avatarPerfil: AvatarPerfil,
+  foto?: File,
+): Promise<PerfilCuenta> {
+  const datos = new FormData()
+  datos.append('avatarPerfil', avatarPerfil)
+  if (foto) datos.append('foto', foto)
+
+  return apiRequest<PerfilCuenta>('/cuentas/me/avatar', {
+    method: 'PUT',
+    body: datos,
   })
 }

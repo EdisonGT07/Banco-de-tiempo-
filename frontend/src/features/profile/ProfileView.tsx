@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { ArrowLeft, BookOpen, CalendarDays } from 'lucide-react'
+import { ArrowLeft, BookOpen, CalendarDays, ImagePlus } from 'lucide-react'
 import { useAuth } from '../../auth/useAuth'
+import { AvatarUsuario } from '../../components/AvatarUsuario'
 import { Alerta } from '../../components/ui'
-import type { ActualizarPerfil, Zona } from '../../services/cuentas'
+import type { ActualizarPerfil, AvatarPerfil, Zona } from '../../services/cuentas'
 import { consultarHistorial } from '../../services/sesiones'
 import type { HistorialSesion } from '../../services/sesiones'
 
@@ -25,7 +26,7 @@ function mensajeDeError(error: unknown): string {
 }
 
 export function VistaPerfil({ onVolver }: { onVolver: () => void }) {
-  const { perfil, actualizarPerfil } = useAuth()
+  const { perfil, actualizarPerfil, actualizarAvatar } = useAuth()
   const [nombre, setNombre] = useState(perfil?.nombre ?? '')
   const [zona, setZona] = useState<Zona | ''>(perfil?.zona ?? '')
   const [estrato, setEstrato] = useState(
@@ -37,6 +38,21 @@ export function VistaPerfil({ onVolver }: { onVolver: () => void }) {
   const [errorFormulario, setErrorFormulario] = useState<string | null>(null)
   const [guardando, setGuardando] = useState(false)
   const [guardado, setGuardado] = useState(false)
+  const [avatarPerfil, setAvatarPerfil] = useState<AvatarPerfil>(
+    perfil?.avatarPerfil ?? 'INICIALES',
+  )
+  const [foto, setFoto] = useState<File | null>(null)
+  const [urlPrevia, setUrlPrevia] = useState<string | null>(null)
+  const urlPreviaRef = useRef<string | null>(null)
+  const [errorAvatar, setErrorAvatar] = useState<string | null>(null)
+  const [guardandoAvatar, setGuardandoAvatar] = useState(false)
+  const [avatarGuardado, setAvatarGuardado] = useState(false)
+
+  useEffect(() => {
+    return () => {
+      if (urlPreviaRef.current) URL.revokeObjectURL(urlPreviaRef.current)
+    }
+  }, [])
 
   useEffect(() => {
     let vigente = true
@@ -78,6 +94,51 @@ export function VistaPerfil({ onVolver }: { onVolver: () => void }) {
     }
   }
 
+  function seleccionarFoto(archivo: File | undefined) {
+    setErrorAvatar(null)
+    setAvatarGuardado(false)
+    if (urlPreviaRef.current) URL.revokeObjectURL(urlPreviaRef.current)
+    urlPreviaRef.current = null
+    setUrlPrevia(null)
+    if (!archivo) {
+      setFoto(null)
+      return
+    }
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(archivo.type)) {
+      setFoto(null)
+      setErrorAvatar('Elige una imagen JPEG, PNG o WebP.')
+      return
+    }
+    if (archivo.size > 5 * 1024 * 1024) {
+      setFoto(null)
+      setErrorAvatar('La imagen debe pesar 5 MB o menos.')
+      return
+    }
+    setFoto(archivo)
+    const url = URL.createObjectURL(archivo)
+    urlPreviaRef.current = url
+    setUrlPrevia(url)
+  }
+
+  async function guardarAvatar(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setErrorAvatar(null)
+    setAvatarGuardado(false)
+    setGuardandoAvatar(true)
+    try {
+      await actualizarAvatar(avatarPerfil, foto ?? undefined)
+      setFoto(null)
+      if (urlPreviaRef.current) URL.revokeObjectURL(urlPreviaRef.current)
+      urlPreviaRef.current = null
+      setUrlPrevia(null)
+      setAvatarGuardado(true)
+    } catch (error) {
+      setErrorAvatar(mensajeDeError(error))
+    } finally {
+      setGuardandoAvatar(false)
+    }
+  }
+
   return (
     <section className="dominio-vista perfil-vista">
       <div className="dominio-cabecera">
@@ -98,6 +159,88 @@ export function VistaPerfil({ onVolver }: { onVolver: () => void }) {
             Puedes actualizar tu nombre, zona y estrato. Los datos de acceso e identidad
             permanecen protegidos.
           </p>
+
+          <form
+            className="perfil-foto-formulario"
+            aria-labelledby="perfil-foto-titulo"
+            onSubmit={guardarAvatar}
+          >
+            <h4 id="perfil-foto-titulo">Foto de perfil</h4>
+            <div className="perfil-foto-editor">
+              <AvatarUsuario
+                nombre={perfil.nombre}
+                avatarPerfil={avatarPerfil}
+                fotoPerfilUrl={urlPrevia ?? (
+                  avatarPerfil === perfil.avatarPerfil ? perfil.fotoPerfilUrl : null
+                )}
+                className="avatar-grande"
+              />
+              <div className="campo">
+                <label className="campo-etiqueta" htmlFor="perfil-foto">
+                  Elige una foto
+                </label>
+                <input
+                  id="perfil-foto"
+                  name="foto"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  aria-describedby="perfil-foto-ayuda"
+                  disabled={guardandoAvatar}
+                  onChange={(event) => {
+                    const archivo = event.target.files?.[0]
+                    seleccionarFoto(archivo)
+                    if (
+                      archivo
+                      && (
+                        !['image/jpeg', 'image/png', 'image/webp'].includes(archivo.type)
+                        || archivo.size > 5 * 1024 * 1024
+                      )
+                    ) event.target.value = ''
+                  }}
+                />
+                <p id="perfil-foto-ayuda" className="perfil-ayuda">
+                  JPEG, PNG o WebP. Tamaño máximo: 5 MB.
+                </p>
+              </div>
+            </div>
+
+            <fieldset className="perfil-avatares" disabled={guardandoAvatar}>
+              <legend>O elige un avatar genérico</legend>
+              {([
+                ['INICIALES', 'Mis iniciales'],
+                ['HOMBRE', 'Avatar masculino'],
+                ['MUJER', 'Avatar femenino'],
+              ] as const).map(([valor, etiqueta]) => (
+                <label className="perfil-avatar-opcion" key={valor}>
+                  <input
+                    type="radio"
+                    name="avatarPerfil"
+                    value={valor}
+                    checked={avatarPerfil === valor}
+                    onChange={() => {
+                      setAvatarPerfil(valor)
+                      setAvatarGuardado(false)
+                    }}
+                  />
+                  <span>{etiqueta}</span>
+                </label>
+              ))}
+            </fieldset>
+            <p className="perfil-ayuda perfil-avatar-ayuda">
+              Al guardar un avatar genérico, se quitará la foto subida.
+            </p>
+
+            {errorAvatar && <Alerta tipo="error">{errorAvatar}</Alerta>}
+            {avatarGuardado && (
+              <p className="perfil-guardado" role="status">
+                Foto de perfil actualizada correctamente.
+              </p>
+            )}
+            <button className="btn btn-secundario" type="submit" disabled={guardandoAvatar}>
+              <ImagePlus size={16} aria-hidden="true" />
+              {guardandoAvatar ? 'Guardando…' : 'Guardar foto de perfil'}
+            </button>
+          </form>
 
           <form
             className="perfil-formulario"

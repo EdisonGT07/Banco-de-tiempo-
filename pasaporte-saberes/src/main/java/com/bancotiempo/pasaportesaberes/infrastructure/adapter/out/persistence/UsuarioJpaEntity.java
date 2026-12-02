@@ -1,7 +1,10 @@
 package com.bancotiempo.pasaportesaberes.infrastructure.adapter.out.persistence;
 
+import com.bancotiempo.pasaportesaberes.domain.model.AvatarPerfil;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -30,6 +33,13 @@ public class UsuarioJpaEntity {
 
     @Column(name = "habeas_data_en", nullable = false)
     private OffsetDateTime habeasDataEn;
+
+    @Column(name = "foto_perfil_ruta", length = 255)
+    private String fotoPerfilRuta;
+
+    @Column(name = "avatar_perfil", length = 12)
+    @Enumerated(EnumType.STRING)
+    private AvatarPerfil avatarPerfil;
 
     protected UsuarioJpaEntity() {
     }
@@ -80,5 +90,21 @@ public class UsuarioJpaEntity {
 
     public void setHabeasDataEn(OffsetDateTime habeasDataEn) {
         this.habeasDataEn = habeasDataEn;
+    }
+
+    public String getFotoPerfilRuta() {
+        return fotoPerfilRuta;
+    }
+
+    public void setFotoPerfilRuta(String fotoPerfilRuta) {
+        this.fotoPerfilRuta = fotoPerfilRuta;
+    }
+
+    public AvatarPerfil getAvatarPerfil() {
+        return avatarPerfil;
+    }
+
+    public void setAvatarPerfil(AvatarPerfil avatarPerfil) {
+        this.avatarPerfil = avatarPerfil;
     }
 }

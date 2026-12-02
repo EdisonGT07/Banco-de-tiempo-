@@ -1,5 +1,10 @@
 import { createContext } from 'react'
-import type { ActualizarPerfil, PerfilCuenta, RegistroCuenta } from '../services/cuentas'
+import type {
+  ActualizarPerfil,
+  AvatarPerfil,
+  PerfilCuenta,
+  RegistroCuenta,
+} from '../services/cuentas'
 
 export interface AuthContextValue {
   perfil: PerfilCuenta | null
@@ -8,6 +13,7 @@ export interface AuthContextValue {
   iniciarSesion: (correo: string, contrasena: string) => Promise<void>
   registrarCuenta: (datos: RegistroCuenta) => Promise<void>
   actualizarPerfil: (datos: ActualizarPerfil) => Promise<void>
+  actualizarAvatar: (avatarPerfil: AvatarPerfil, foto?: File) => Promise<void>
   cerrarSesion: () => void
 }
 

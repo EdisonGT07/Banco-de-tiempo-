@@ -2,18 +2,21 @@ package com.bancotiempo.pasaportesaberes.infrastructure.adapter.out.storage;
 
 import com.bancotiempo.pasaportesaberes.application.ErrorAplicacionException;
 import com.bancotiempo.pasaportesaberes.application.port.out.AlmacenEvidencias;
+import com.bancotiempo.pasaportesaberes.application.port.out.AlmacenFotosPerfil;
 import org.springframework.http.InvalidMediaTypeException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
 import java.net.URI;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 
 @Component
-public class SupabaseStorageAlmacenEvidencias implements AlmacenEvidencias {
+public class SupabaseStorageAlmacenEvidencias implements AlmacenEvidencias, AlmacenFotosPerfil {
     private final RestClient restClient;
     private final String supabaseUrl;
     private final String bucket;
@@ -49,6 +52,59 @@ public class SupabaseStorageAlmacenEvidencias implements AlmacenEvidencias {
         MediaType tipo = validarTipoYContenido(tipoContenido, contenido);
         String extension = extensionPara(tipo);
         String rutaObjeto = sesionId + "/" + UUID.randomUUID() + extension;
+        subirObjeto(rutaObjeto, contenido, tipo);
+        return rutaObjeto;
+    }
+
+    @Override
+    public String guardarFotoPerfil(Long usuarioId, byte[] contenido, String tipoContenido) {
+        if (usuarioId == null || usuarioId <= 0) {
+            throw new IllegalArgumentException("El id de usuario debe ser positivo");
+        }
+        if (contenido == null || contenido.length == 0 || contenido.length > maximoBytes) {
+            throw validacion(
+                    "La foto debe tener contenido y no superar el tamaño permitido");
+        }
+        validarConfiguracion();
+        MediaType tipo = validarTipoYContenido(tipoContenido, contenido);
+        String rutaObjeto = "perfiles/" + usuarioId + "/" + UUID.randomUUID()
+                + extensionPara(tipo);
+        subirObjeto(rutaObjeto, contenido, tipo);
+        return rutaObjeto;
+    }
+
+    @Override
+    public String crearUrlFirmada(String rutaObjeto) {
+        if (rutaObjeto == null
+                || !rutaObjeto.matches("perfiles/[1-9][0-9]*/[0-9a-fA-F-]+\\.(jpg|png|webp)")) {
+            throw new IllegalArgumentException("La ruta de la foto de perfil no es válida");
+        }
+        validarConfiguracion();
+        URI destino = URI.create(
+                supabaseUrl.replaceAll("/+$", "")
+                        + "/storage/v1/object/sign/" + bucket + "/" + rutaObjeto
+        );
+        Map<String, String> respuesta = restClient.post()
+                .uri(destino)
+                .headers(cabeceras -> {
+                    cabeceras.setBearerAuth(serviceRoleKey);
+                    cabeceras.set("apikey", serviceRoleKey);
+                })
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("expiresIn", 604800))
+                .retrieve()
+                .body(new ParameterizedTypeReference<>() { });
+        if (respuesta == null || respuesta.get("signedURL") == null
+                || respuesta.get("signedURL").isBlank()) {
+            throw noDisponible(
+                    "Supabase no devolvió una URL firmada para la foto de perfil");
+        }
+        String urlFirmada = respuesta.get("signedURL");
+        return supabaseUrl.replaceAll("/+$", "") + "/storage/v1"
+                + (urlFirmada.startsWith("/") ? urlFirmada : "/" + urlFirmada);
+    }
+
+    private void subirObjeto(String rutaObjeto, byte[] contenido, MediaType tipo) {
         URI destino = URI.create(
                 supabaseUrl.replaceAll("/+$", "")
                         + "/storage/v1/object/" + bucket + "/" + rutaObjeto
@@ -65,27 +121,33 @@ public class SupabaseStorageAlmacenEvidencias implements AlmacenEvidencias {
                 .body(contenido)
                 .retrieve()
                 .toBodilessEntity();
-        return rutaObjeto;
     }
 
     private void validarConfiguracion() {
         if (supabaseUrl == null || supabaseUrl.isBlank()) {
-            throw new IllegalStateException("Falta configurar SUPABASE_URL");
+            throw noDisponible("Falta configurar SUPABASE_URL");
         }
         if (bucket == null || !bucket.matches("[a-z0-9][a-z0-9._-]{0,62}")) {
-            throw new IllegalStateException("SUPABASE_STORAGE_BUCKET no es válido");
+            throw noDisponible("SUPABASE_STORAGE_BUCKET no es válido");
         }
         if (serviceRoleKey == null || serviceRoleKey.isBlank()) {
-            throw new IllegalStateException("Falta configurar SUPABASE_SERVICE_ROLE_KEY");
+            throw noDisponible("Falta configurar SUPABASE_SERVICE_ROLE_KEY");
         }
         URI base = URI.create(supabaseUrl);
         if (!"https".equalsIgnoreCase(base.getScheme())
                 && !("http".equalsIgnoreCase(base.getScheme())
                 && ("localhost".equalsIgnoreCase(base.getHost())
                 || "127.0.0.1".equals(base.getHost())))) {
-            throw new IllegalStateException(
+            throw noDisponible(
                     "SUPABASE_URL debe usar HTTPS (HTTP solo se permite para localhost)");
         }
+    }
+
+    private static ErrorAplicacionException noDisponible(String mensaje) {
+        return new ErrorAplicacionException(
+                ErrorAplicacionException.Codigo.SERVICIO_NO_DISPONIBLE,
+                mensaje
+        );
     }
 
     private static MediaType validarTipoYContenido(String tipoContenido, byte[] contenido) {

@@ -1035,12 +1035,36 @@
   font-weight: 800;
   height: 36px;
   justify-content: center;
+  overflow: hidden;
+  position: relative;
   width: 36px;
+}
+
+.avatar img {
+  height: 100%;
+  object-fit: cover;
+  width: 100%;
+}
+
+.avatar-hombre {
+  background: #e4eee9;
+  color: #355d4b;
+}
+
+.avatar-mujer {
+  background: #f2e7df;
+  color: #79513c;
 }
 
 .avatar-sm {
   height: 28px;
   width: 28px;
+}
+
+.avatar-grande {
+  font-size: 1.25rem;
+  height: 76px;
+  width: 76px;
 }
 
 .sidebar-perfil-copia {
@@ -1094,6 +1118,63 @@
 .perfil-formulario {
   display: grid;
   gap: var(--esp-4);
+}
+
+.perfil-foto-formulario {
+  border-bottom: 1px solid var(--linea);
+  display: grid;
+  gap: var(--esp-3);
+  margin-bottom: var(--esp-4);
+  padding-bottom: var(--esp-4);
+}
+
+.perfil-foto-formulario h4 {
+  font-size: var(--fs-meta);
+  margin: 0;
+}
+
+.perfil-foto-editor {
+  align-items: center;
+  display: flex;
+  gap: var(--esp-4);
+}
+
+.perfil-foto-editor .campo {
+  flex: 1;
+  min-width: 0;
+}
+
+.perfil-foto-editor input[type="file"] {
+  max-width: 100%;
+}
+
+.perfil-foto-editor .perfil-ayuda {
+  margin: var(--esp-2) 0 0;
+}
+
+.perfil-avatares {
+  border: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-3);
+  margin: 0;
+  padding: 0;
+}
+
+.perfil-avatares legend {
+  color: var(--tinta-apagada);
+  font-size: var(--fs-meta);
+  margin-bottom: var(--esp-2);
+}
+
+.perfil-avatar-ayuda {
+  margin: 0;
+}
+
+.perfil-avatar-opcion {
+  align-items: center;
+  display: inline-flex;
+  gap: var(--esp-1);
 }
 
 .perfil-datos-lectura {

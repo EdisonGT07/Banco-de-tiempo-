@@ -144,6 +144,8 @@ public class RepositorioUsuarioJpa implements RepositorioUsuario {
         entidad.setCorreo(dominio.getCorreo());
         entidad.setContrasenaHash(dominio.getContrasenaHash());
         entidad.setHabeasDataEn(dominio.getHabeasDataEn());
+        entidad.setFotoPerfilRuta(dominio.getRutaFotoPerfil());
+        entidad.setAvatarPerfil(dominio.getAvatarPerfil());
         return entidad;
     }
 
@@ -251,5 +253,7 @@ public class RepositorioUsuarioJpa implements RepositorioUsuario {
         usuario.setCorreo(entidad.getCorreo());
         usuario.setContrasenaHash(entidad.getContrasenaHash());
         usuario.setHabeasDataEn(entidad.getHabeasDataEn());
+        usuario.setRutaFotoPerfil(entidad.getFotoPerfilRuta());
+        usuario.setAvatarPerfil(entidad.getAvatarPerfil());
     }
 }

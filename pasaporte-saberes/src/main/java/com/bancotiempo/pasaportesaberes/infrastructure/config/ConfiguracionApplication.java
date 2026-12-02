@@ -10,6 +10,7 @@ import com.bancotiempo.pasaportesaberes.application.port.in.PasaporteUseCases;
 import com.bancotiempo.pasaportesaberes.application.port.in.ReputacionUseCases;
 import com.bancotiempo.pasaportesaberes.application.port.in.SesionesUseCases;
 import com.bancotiempo.pasaportesaberes.application.port.out.AlmacenEvidencias;
+import com.bancotiempo.pasaportesaberes.application.port.out.AlmacenFotosPerfil;
 import com.bancotiempo.pasaportesaberes.application.port.out.ConsultasAgora;
 import com.bancotiempo.pasaportesaberes.application.port.out.ConsultasImpacto;
 import com.bancotiempo.pasaportesaberes.application.port.out.ConsultasPasaporte;
@@ -63,6 +64,7 @@ public class ConfiguracionApplication {
             RepositorioUsuario usuarios,
             RepositorioBilletera billeteras,
             RepositorioTransaccion transacciones,
+            AlmacenFotosPerfil almacenFotosPerfil,
             HasheadorContrasena contrasenas,
             GeneradorHmacDocumento documentos,
             GeneradorToken tokens,
@@ -74,6 +76,7 @@ public class ConfiguracionApplication {
                 usuarios,
                 billeteras,
                 transacciones,
+                almacenFotosPerfil,
                 contrasenas,
                 documentos,
                 tokens,

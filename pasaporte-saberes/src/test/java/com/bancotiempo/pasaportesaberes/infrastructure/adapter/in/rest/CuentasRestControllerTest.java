@@ -1,6 +1,7 @@
 package com.bancotiempo.pasaportesaberes.infrastructure.adapter.in.rest;
 
 import com.bancotiempo.pasaportesaberes.application.port.in.CuentasUseCases;
+import com.bancotiempo.pasaportesaberes.domain.model.AvatarPerfil;
 import com.bancotiempo.pasaportesaberes.infrastructure.config.ConfiguracionSeguridad;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,6 +18,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -105,6 +107,38 @@ class CuentasRestControllerTest {
                         (short) 3
                 )
         );
+    }
+
+    @Test
+    void actualizaElAvatarDelSujetoAutenticado() throws Exception {
+        when(cuentas.actualizarAvatar(42L, null, null, AvatarPerfil.MUJER))
+                .thenReturn(new CuentasUseCases.Perfil(
+                        42L,
+                        "Ada",
+                        "ada@example.com",
+                        LocalDate.of(1990, 1, 1),
+                        null,
+                        null,
+                        null,
+                        CuentasUseCases.TipoCuenta.PERSONA,
+                        null,
+                        null,
+                        null,
+                        AvatarPerfil.MUJER,
+                        null
+                ));
+
+        mockMvc.perform(multipart("/api/v1/cuentas/me/avatar")
+                        .param("avatarPerfil", "MUJER")
+                        .with(jwt().jwt(token -> token.subject("42")))
+                        .with(request -> {
+                            request.setMethod("PUT");
+                            return request;
+                        }))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.avatarPerfil").value("MUJER"));
+
+        verify(cuentas).actualizarAvatar(42L, null, null, AvatarPerfil.MUJER);
     }
 
     @Test

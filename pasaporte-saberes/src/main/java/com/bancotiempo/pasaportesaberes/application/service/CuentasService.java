@@ -5,12 +5,14 @@ import com.bancotiempo.pasaportesaberes.application.port.in.CuentasUseCases;
 import com.bancotiempo.pasaportesaberes.application.port.out.GeneradorHmacDocumento;
 import com.bancotiempo.pasaportesaberes.application.port.out.GeneradorToken;
 import com.bancotiempo.pasaportesaberes.application.port.out.HasheadorContrasena;
+import com.bancotiempo.pasaportesaberes.application.port.out.AlmacenFotosPerfil;
 import com.bancotiempo.pasaportesaberes.application.port.out.Reloj;
 import com.bancotiempo.pasaportesaberes.application.port.out.RepositorioBilletera;
 import com.bancotiempo.pasaportesaberes.application.port.out.RepositorioTransaccion;
 import com.bancotiempo.pasaportesaberes.application.port.out.RepositorioUsuario;
 import com.bancotiempo.pasaportesaberes.application.port.out.UnidadDeTrabajo;
 import com.bancotiempo.pasaportesaberes.domain.model.Administrador;
+import com.bancotiempo.pasaportesaberes.domain.model.AvatarPerfil;
 import com.bancotiempo.pasaportesaberes.domain.model.Billetera;
 import com.bancotiempo.pasaportesaberes.domain.model.EntidadAliada;
 import com.bancotiempo.pasaportesaberes.domain.model.Persona;
@@ -25,6 +27,7 @@ public final class CuentasService implements CuentasUseCases {
     private final RepositorioUsuario usuarios;
     private final RepositorioBilletera billeteras;
     private final RepositorioTransaccion transacciones;
+    private final AlmacenFotosPerfil almacenFotosPerfil;
     private final HasheadorContrasena contrasenas;
     private final GeneradorHmacDocumento documentos;
     private final GeneradorToken tokens;
@@ -36,6 +39,7 @@ public final class CuentasService implements CuentasUseCases {
             RepositorioUsuario usuarios,
             RepositorioBilletera billeteras,
             RepositorioTransaccion transacciones,
+            AlmacenFotosPerfil almacenFotosPerfil,
             HasheadorContrasena contrasenas,
             GeneradorHmacDocumento documentos,
             GeneradorToken tokens,
@@ -46,6 +50,7 @@ public final class CuentasService implements CuentasUseCases {
         this.usuarios = Objects.requireNonNull(usuarios);
         this.billeteras = Objects.requireNonNull(billeteras);
         this.transacciones = Objects.requireNonNull(transacciones);
+        this.almacenFotosPerfil = Objects.requireNonNull(almacenFotosPerfil);
         this.contrasenas = Objects.requireNonNull(contrasenas);
         this.documentos = Objects.requireNonNull(documentos);
         this.tokens = Objects.requireNonNull(tokens);
@@ -174,6 +179,40 @@ public final class CuentasService implements CuentasUseCases {
         });
     }
 
+    @Override
+    public Perfil actualizarAvatar(
+            Long usuarioId,
+            byte[] foto,
+            String tipoContenido,
+            AvatarPerfil avatarPerfil
+    ) {
+        if (usuarioId == null || foto == null && avatarPerfil == null) {
+            throw error(ErrorAplicacionException.Codigo.VALIDACION,
+                    "Selecciona una foto o un avatar para el perfil");
+        }
+        return unidadDeTrabajo.ejecutar(() -> {
+            Usuario usuario = usuarios.buscarPorId(usuarioId)
+                    .orElseThrow(() -> error(
+                            ErrorAplicacionException.Codigo.NO_ENCONTRADO,
+                            "No se encontró el usuario"));
+            if (!(usuario instanceof Persona persona)) {
+                throw error(ErrorAplicacionException.Codigo.NO_AUTORIZADO,
+                        "Solo las cuentas de persona pueden actualizar este perfil");
+            }
+
+            if (foto != null) {
+                persona.setRutaFotoPerfil(
+                        almacenFotosPerfil.guardarFotoPerfil(usuarioId, foto, tipoContenido));
+            } else {
+                persona.setRutaFotoPerfil(null);
+            }
+            if (avatarPerfil != null) {
+                persona.setAvatarPerfil(avatarPerfil);
+            }
+            return perfil(usuarios.guardarPersona(persona));
+        });
+    }
+
     private static void validarRegistro(RegistroUsuario solicitud) {
         if (solicitud == null || solicitud.nombre() == null
                 || solicitud.correo() == null || solicitud.contrasena() == null
@@ -189,7 +228,7 @@ public final class CuentasService implements CuentasUseCases {
         }
     }
 
-    private static Perfil perfil(Usuario usuario) {
+    private Perfil perfil(Usuario usuario) {
         if (usuario instanceof Persona persona) {
             return new Perfil(
                     persona.getId(),
@@ -202,7 +241,9 @@ public final class CuentasService implements CuentasUseCases {
                     TipoCuenta.PERSONA,
                     null,
                     null,
-                    null
+                    null,
+                    persona.getAvatarPerfil(),
+                    urlFotoPerfil(persona.getRutaFotoPerfil())
             );
         }
         if (usuario instanceof EntidadAliada entidad) {
@@ -217,6 +258,8 @@ public final class CuentasService implements CuentasUseCases {
                     TipoCuenta.ENTIDAD,
                     entidad.getTipoEntidad(),
                     entidad.getCodigoInstitucional(),
+                    null,
+                    null,
                     null
             );
         }
@@ -232,13 +275,19 @@ public final class CuentasService implements CuentasUseCases {
                     TipoCuenta.ADMIN,
                     null,
                     null,
-                    administrador.getNivelAcceso()
+                    administrador.getNivelAcceso(),
+                    null,
+                    null
             );
         }
         throw error(
                 ErrorAplicacionException.Codigo.NO_AUTORIZADO,
                 "El tipo de cuenta no está habilitado para iniciar sesión"
         );
+    }
+
+    private String urlFotoPerfil(String ruta) {
+        return ruta == null ? null : almacenFotosPerfil.crearUrlFirmada(ruta);
     }
 
     private static Billetera buscarBloqueada(List<Billetera> billeteras, Long id) {

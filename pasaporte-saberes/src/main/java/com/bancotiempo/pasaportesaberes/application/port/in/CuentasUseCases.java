@@ -1,6 +1,7 @@
 package com.bancotiempo.pasaportesaberes.application.port.in;
 
 import com.bancotiempo.pasaportesaberes.domain.model.Persona;
+import com.bancotiempo.pasaportesaberes.domain.model.AvatarPerfil;
 
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -13,6 +14,9 @@ public interface CuentasUseCases {
     Perfil obtenerMiPerfil(Long usuarioId);
 
     Perfil actualizarMiPerfil(Long usuarioId, ActualizarPerfil solicitud);
+
+    Perfil actualizarAvatar(Long usuarioId, byte[] foto, String tipoContenido,
+                            AvatarPerfil avatarPerfil);
 
     record RegistroUsuario(
             String nombre,
@@ -49,8 +53,40 @@ public interface CuentasUseCases {
             TipoCuenta tipoCuenta,
             String tipoEntidad,
             String codigoInstitucional,
-            Short nivelAcceso
+            Short nivelAcceso,
+            AvatarPerfil avatarPerfil,
+            String fotoPerfilUrl
     ) {
+        public Perfil(
+                Long id,
+                String nombre,
+                String correo,
+                LocalDate fechaNacimiento,
+                Persona.Zona zona,
+                Short estrato,
+                Persona.Estado estado,
+                TipoCuenta tipoCuenta,
+                String tipoEntidad,
+                String codigoInstitucional,
+                Short nivelAcceso
+        ) {
+            this(
+                    id,
+                    nombre,
+                    correo,
+                    fechaNacimiento,
+                    zona,
+                    estrato,
+                    estado,
+                    tipoCuenta,
+                    tipoEntidad,
+                    codigoInstitucional,
+                    nivelAcceso,
+                    null,
+                    null
+            );
+        }
+
         public Perfil(
                 Long id,
                 String nombre,
@@ -69,6 +105,8 @@ public interface CuentasUseCases {
                     estrato,
                     estado,
                     TipoCuenta.PERSONA,
+                    null,
+                    null,
                     null,
                     null,
                     null

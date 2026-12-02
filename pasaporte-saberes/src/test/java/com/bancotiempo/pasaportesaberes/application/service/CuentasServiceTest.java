@@ -2,6 +2,7 @@ package com.bancotiempo.pasaportesaberes.application.service;
 
 import com.bancotiempo.pasaportesaberes.application.ErrorAplicacionException;
 import com.bancotiempo.pasaportesaberes.application.port.in.CuentasUseCases;
+import com.bancotiempo.pasaportesaberes.application.port.out.AlmacenFotosPerfil;
 import com.bancotiempo.pasaportesaberes.application.port.out.GeneradorHmacDocumento;
 import com.bancotiempo.pasaportesaberes.application.port.out.GeneradorToken;
 import com.bancotiempo.pasaportesaberes.application.port.out.HasheadorContrasena;
@@ -11,6 +12,7 @@ import com.bancotiempo.pasaportesaberes.application.port.out.RepositorioTransacc
 import com.bancotiempo.pasaportesaberes.application.port.out.RepositorioUsuario;
 import com.bancotiempo.pasaportesaberes.application.port.out.UnidadDeTrabajo;
 import com.bancotiempo.pasaportesaberes.domain.model.Administrador;
+import com.bancotiempo.pasaportesaberes.domain.model.AvatarPerfil;
 import com.bancotiempo.pasaportesaberes.domain.model.EntidadAliada;
 import com.bancotiempo.pasaportesaberes.domain.model.Persona;
 import com.bancotiempo.pasaportesaberes.domain.model.Usuario;
@@ -25,11 +27,15 @@ import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class CuentasServiceTest {
     private final RepositorioUsuario usuarios = mock(RepositorioUsuario.class);
+    private final AlmacenFotosPerfil almacenFotosPerfil = mock(AlmacenFotosPerfil.class);
     private final GeneradorToken tokens = mock(GeneradorToken.class);
     private final HasheadorContrasena contrasenas = mock(HasheadorContrasena.class);
     private CuentasService servicio;
@@ -40,6 +46,7 @@ class CuentasServiceTest {
                 usuarios,
                 mock(RepositorioBilletera.class),
                 mock(RepositorioTransaccion.class),
+                almacenFotosPerfil,
                 contrasenas,
                 mock(GeneradorHmacDocumento.class),
                 tokens,
@@ -141,6 +148,49 @@ class CuentasServiceTest {
         assertThat(actualizada.nombre()).isEqualTo("Ada Lovelace");
         assertThat(actualizada.zona()).isEqualTo(Persona.Zona.RURAL);
         assertThat(actualizada.estrato()).isEqualTo((short) 3);
+    }
+
+    @Test
+    void permiteElegirAvatarGenericoSinSubirFoto() {
+        Persona persona = persona();
+        when(usuarios.buscarPorId(42L)).thenReturn(Optional.of(persona));
+        when(usuarios.guardarPersona(persona)).thenReturn(persona);
+
+        CuentasUseCases.Perfil actualizada = servicio.actualizarAvatar(
+                42L,
+                null,
+                null,
+                AvatarPerfil.MUJER
+        );
+
+        assertThat(actualizada.avatarPerfil()).isEqualTo(AvatarPerfil.MUJER);
+        assertThat(actualizada.fotoPerfilUrl()).isNull();
+        verify(almacenFotosPerfil, never())
+                .guardarFotoPerfil(any(), any(), any());
+    }
+
+    @Test
+    void guardaLaFotoYDevuelveUnaUrlFirmada() {
+        Persona persona = persona();
+        byte[] foto = {1, 2, 3};
+        String ruta = "perfiles/42/foto.png";
+        String url = "https://example.supabase.co/storage/v1/object/sign/evidencias/" + ruta;
+        when(usuarios.buscarPorId(42L)).thenReturn(Optional.of(persona));
+        when(almacenFotosPerfil.guardarFotoPerfil(42L, foto, "image/png")).thenReturn(ruta);
+        when(almacenFotosPerfil.crearUrlFirmada(ruta)).thenReturn(url);
+        when(usuarios.guardarPersona(persona)).thenReturn(persona);
+
+        CuentasUseCases.Perfil actualizada = servicio.actualizarAvatar(
+                42L,
+                foto,
+                "image/png",
+                AvatarPerfil.HOMBRE
+        );
+
+        assertThat(actualizada.avatarPerfil()).isEqualTo(AvatarPerfil.HOMBRE);
+        assertThat(actualizada.fotoPerfilUrl()).isEqualTo(url);
+        verify(almacenFotosPerfil).guardarFotoPerfil(42L, foto, "image/png");
+        verify(almacenFotosPerfil).crearUrlFirmada(ruta);
     }
 
     @Test
