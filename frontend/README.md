@@ -47,7 +47,8 @@ consultar habilidades e identificadores válidos.
 ## Otros flujos disponibles
 
 - Consulta y retiro de la billetera.
-- Inscripción, cancelación, handshake, confirmación de fin y reporte de sesiones.
+- Inscripción desde Explorar, acuerdo de horario y enlace de Google Meet compartido en Mis sesiones.
+- Inicio, cierre y calificación habilitados desde la hora acordada; cancelación y reporte de sesiones.
 - Calificación de sesiones completadas.
 - Consulta del pasaporte, rangos y descarga de certificados PDF.
 - Publicación de ofertas cuando se conoce el identificador de una habilidad.

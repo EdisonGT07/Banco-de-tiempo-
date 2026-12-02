@@ -16,6 +16,7 @@ import com.bancotiempo.pasaportesaberes.application.port.out.RepositorioSesion;
 import com.bancotiempo.pasaportesaberes.application.port.out.RepositorioTransaccion;
 import com.bancotiempo.pasaportesaberes.application.port.out.RepositorioUsuario;
 import com.bancotiempo.pasaportesaberes.application.port.out.UnidadDeTrabajo;
+import com.bancotiempo.pasaportesaberes.domain.exception.SesionInvalidaException;
 import com.bancotiempo.pasaportesaberes.domain.model.Billetera;
 import com.bancotiempo.pasaportesaberes.domain.model.Administrador;
 import com.bancotiempo.pasaportesaberes.domain.model.Evidencia;
@@ -359,6 +360,22 @@ public final class SesionesService implements SesionesUseCases {
     }
 
     @Override
+    public Sesion guardarEnlaceMeet(Long tutorId, Long sesionId, String enlaceMeet) {
+        return unidadDeTrabajo.ejecutar(() -> {
+            Sesion sesion = buscarSesion(sesionId);
+            Persona tutor = buscarPersona(tutorId);
+            if (!mismaPersona(tutor, sesion.oferta().tutor())) {
+                throw noAutorizado("Solo el tutor de la sesión puede compartir el enlace");
+            }
+            try {
+                return sesiones.guardar(sesion.actualizarEnlaceMeet(tutor, enlaceMeet));
+            } catch (SesionInvalidaException problema) {
+                throw error(ErrorAplicacionException.Codigo.VALIDACION, problema.getMessage());
+            }
+        });
+    }
+
+    @Override
     public Sesion cancelarInscripcion(Long actorId, Long sesionId) {
         return unidadDeTrabajo.ejecutar(() -> {
             Sesion sesion = buscarSesion(sesionId);
@@ -422,6 +439,7 @@ public final class SesionesService implements SesionesUseCases {
                 throw conflicto("El handshake requiere una sesión RESERVADA");
             }
             OffsetDateTime ahora = reloj.ahora();
+            validarInicioAlcanzado(sesion, ahora);
             Optional<Evidencia> anterior = evidencias.buscarPorSesion(sesionId);
             if (anterior.isPresent()
                     && (anterior.get().estaConsumida()
@@ -468,6 +486,7 @@ public final class SesionesService implements SesionesUseCases {
             if (sesion.estado() != Sesion.EstadoSesion.RESERVADA) {
                 throw conflicto("La sesión no está esperando el handshake");
             }
+            validarInicioAlcanzado(sesion, reloj.ahora());
 
             String presentado = solicitud.token() != null
                     ? solicitud.token()
@@ -531,7 +550,9 @@ public final class SesionesService implements SesionesUseCases {
         ConfirmacionFin resultado = unidadDeTrabajo.ejecutar(() -> {
             Sesion original = buscarSesion(sesionId);
             Persona actor = buscarPersona(actorId);
-            Sesion actualizada = original.confirmarFin(actor, reloj.ahora());
+            OffsetDateTime ahora = reloj.ahora();
+            validarInicioAlcanzado(original, ahora);
+            Sesion actualizada = original.confirmarFin(actor, ahora);
             ExcedentePendiente excedente = null;
             if (actualizada.estado() == Sesion.EstadoSesion.COMPLETADA
                     && original.estado() != Sesion.EstadoSesion.COMPLETADA) {
@@ -1054,8 +1075,15 @@ public final class SesionesService implements SesionesUseCases {
                 sesion.iniciaEn(),
                 sesion.lugarOEnlace(),
                 sesion.estado(),
-                sesion.prioritaria()
+                sesion.prioritaria(),
+                sesion.enlaceMeet()
         );
+    }
+
+    private static void validarInicioAlcanzado(Sesion sesion, OffsetDateTime ahora) {
+        if (sesion.iniciaEn() == null || ahora.isBefore(sesion.iniciaEn())) {
+            throw conflicto("La sesión solo puede iniciarse o cerrarse desde la hora acordada");
+        }
     }
 
     private Map<Long, Persona> bloquearParticipantes(Long aprendizId, Long tutorId) {

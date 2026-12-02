@@ -52,6 +52,10 @@ public final class ReputacionService implements ReputacionUseCases {
         return unidadDeTrabajo.ejecutar(() -> {
             Sesion sesion = sesiones.buscarPorId(solicitud.sesionId())
                     .orElseThrow(() -> noEncontrado("No se encontró la sesión"));
+            if (sesion.iniciaEn() == null || reloj.ahora().isBefore(sesion.iniciaEn())) {
+                throw error(ErrorAplicacionException.Codigo.CONFLICTO,
+                        "La sesión solo se puede calificar desde la hora acordada");
+            }
             Persona autor = buscarPersona(solicitud.autorId());
             List<Resena> existentes = resenas.listarPorSesion(sesion.id());
             Resena resena = Resena.crear(

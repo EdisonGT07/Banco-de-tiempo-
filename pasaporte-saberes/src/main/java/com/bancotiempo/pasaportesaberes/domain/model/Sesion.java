@@ -3,6 +3,7 @@ package com.bancotiempo.pasaportesaberes.domain.model;
 import com.bancotiempo.pasaportesaberes.domain.exception.SesionInvalidaException;
 
 import java.math.BigDecimal;
+import java.net.URI;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 
@@ -24,7 +25,8 @@ public record Sesion(
     EstadoSesion estadoPrevioDisputa,
     boolean prioritaria,
     Long sesionOrigenId,
-    Long resueltoPorAdminId
+    Long resueltoPorAdminId,
+    String enlaceMeet
 ) {
     public enum EstadoSesion {
         SOLICITADA,
@@ -77,6 +79,50 @@ public record Sesion(
                 null,
                 false,
                 null,
+                null,
+                null
+        );
+    }
+
+    public Sesion(
+            Long id,
+            Oferta oferta,
+            Persona aprendiz,
+            OffsetDateTime iniciaEn,
+            String lugarOEnlace,
+            EstadoSesion estado,
+            OffsetDateTime finConfirmacionTutor,
+            OffsetDateTime finConfirmacionAprendiz,
+            Inasistente inasistente,
+            long version,
+            OffsetDateTime creadaEn,
+            OffsetDateTime canceladaEn,
+            Long canceladaPorId,
+            OffsetDateTime inasistenciaReportadaEn,
+            EstadoSesion estadoPrevioDisputa,
+            boolean prioritaria,
+            Long sesionOrigenId,
+            Long resueltoPorAdminId
+    ) {
+        this(
+                id,
+                oferta,
+                aprendiz,
+                iniciaEn,
+                lugarOEnlace,
+                estado,
+                finConfirmacionTutor,
+                finConfirmacionAprendiz,
+                inasistente,
+                version,
+                creadaEn,
+                canceladaEn,
+                canceladaPorId,
+                inasistenciaReportadaEn,
+                estadoPrevioDisputa,
+                prioritaria,
+                sesionOrigenId,
+                resueltoPorAdminId,
                 null
         );
     }
@@ -292,6 +338,59 @@ public record Sesion(
                 null,
                 null,
                 null
+        );
+    }
+
+    public Sesion actualizarEnlaceMeet(Persona actor, String nuevoEnlaceMeet) {
+        if (!mismaPersona(actor, oferta.tutor())) {
+            throw new SesionInvalidaException(
+                    "Solo el tutor puede compartir el enlace de Google Meet");
+        }
+        if (estado != EstadoSesion.RESERVADA && estado != EstadoSesion.EN_CURSO) {
+            throw new SesionInvalidaException(
+                    "El enlace de Meet solo puede compartirse en una sesión reservada o en curso");
+        }
+        if (nuevoEnlaceMeet == null || nuevoEnlaceMeet.isBlank()
+                || nuevoEnlaceMeet.length() > 2048) {
+            throw new SesionInvalidaException("El enlace de Google Meet es obligatorio");
+        }
+        URI uri;
+        try {
+            uri = URI.create(nuevoEnlaceMeet.trim());
+        } catch (IllegalArgumentException problema) {
+            throw new SesionInvalidaException("El enlace de Google Meet no es válido");
+        }
+        if (!"https".equalsIgnoreCase(uri.getScheme())
+                || !"meet.google.com".equalsIgnoreCase(uri.getHost())
+                || uri.getRawUserInfo() != null
+                || uri.getPort() != -1 && uri.getPort() != 443
+                || uri.getPath() == null
+                || uri.getPath().isBlank()
+                || "/".equals(uri.getPath())
+                || "/home".equalsIgnoreCase(uri.getPath())) {
+            throw new SesionInvalidaException(
+                    "Usa el enlace HTTPS de una reunión creada en meet.google.com");
+        }
+        return new Sesion(
+                id,
+                oferta,
+                aprendiz,
+                iniciaEn,
+                lugarOEnlace,
+                estado,
+                finConfirmacionTutor,
+                finConfirmacionAprendiz,
+                inasistente,
+                version + 1,
+                creadaEn,
+                canceladaEn,
+                canceladaPorId,
+                inasistenciaReportadaEn,
+                estadoPrevioDisputa,
+                prioritaria,
+                sesionOrigenId,
+                resueltoPorAdminId,
+                nuevoEnlaceMeet.trim()
         );
     }
 
@@ -661,7 +760,8 @@ public record Sesion(
                 nuevoEstadoPrevioDisputa,
                 nuevaPrioritaria,
                 nuevaSesionOrigenId,
-                nuevoResueltoPorAdminId
+                nuevoResueltoPorAdminId,
+                enlaceMeet
         );
     }
 

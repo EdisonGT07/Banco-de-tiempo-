@@ -129,6 +129,7 @@ public class RepositorioSesionJpa implements RepositorioSesion {
                 sesion.aprendiz() == null ? null : sesion.aprendiz().getId());
         entidad.setIniciaEn(sesion.iniciaEn());
         entidad.setLugarOEnlace(sesion.lugarOEnlace());
+        entidad.setEnlaceMeet(sesion.enlaceMeet());
         entidad.setEstado(sesion.estado());
         entidad.setFinConfirmacionTutor(sesion.finConfirmacionTutor());
         entidad.setFinConfirmacionAprendiz(sesion.finConfirmacionAprendiz());
@@ -168,7 +169,8 @@ public class RepositorioSesionJpa implements RepositorioSesion {
                 entidad.getEstadoPrevioDisputa(),
                 entidad.isPrioritaria(),
                 entidad.getSesionOrigenId(),
-                entidad.getResueltoPorAdminId()
+                entidad.getResueltoPorAdminId(),
+                entidad.getEnlaceMeet()
         );
     }
 

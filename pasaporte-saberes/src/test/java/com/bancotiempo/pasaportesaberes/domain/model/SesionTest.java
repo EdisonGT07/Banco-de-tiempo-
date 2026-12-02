@@ -108,6 +108,29 @@ class SesionTest {
     }
 
     @Test
+    void soloElTutorPuedeCompartirUnEnlaceRealDeGoogleMeet() {
+        String enlace = "https://meet.google.com/abc-defg-hij";
+
+        Sesion actualizada = reservada().actualizarEnlaceMeet(tutor, enlace);
+
+        assertThat(actualizada.enlaceMeet()).isEqualTo(enlace);
+        assertThat(actualizada.lugarOEnlace()).isNull();
+        assertThat(actualizada.version()).isEqualTo(2);
+        assertThatThrownBy(() -> reservada().actualizarEnlaceMeet(
+                aprendiz,
+                enlace
+        )).isInstanceOf(SesionInvalidaException.class);
+        assertThatThrownBy(() -> reservada().actualizarEnlaceMeet(
+                tutor,
+                "https://example.com/abc-defg-hij"
+        )).isInstanceOf(SesionInvalidaException.class);
+        assertThatThrownBy(() -> reservada().actualizarEnlaceMeet(
+                tutor,
+                "https://meet.google.com/home"
+        )).isInstanceOf(SesionInvalidaException.class);
+    }
+
+    @Test
     void ambasConfirmacionesCompletanLaSesion() {
         Sesion pendiente = enCurso().confirmarFin(tutor, ahora);
         Sesion completada = pendiente.confirmarFin(aprendiz, ahora.plusMinutes(2));

@@ -49,6 +49,7 @@ public final class RespuestasApi {
                 sesion.aprendiz() == null ? null : sesion.aprendiz().getId(),
                 sesion.iniciaEn(),
                 sesion.lugarOEnlace(),
+                sesion.enlaceMeet(),
                 sesion.estado(),
                 sesion.finConfirmacionTutor(),
                 sesion.finConfirmacionAprendiz(),
@@ -78,7 +79,8 @@ public final class RespuestasApi {
                 sesion.iniciaEn(),
                 sesion.lugarOEnlace(),
                 sesion.estado(),
-                sesion.prioritaria()
+                sesion.prioritaria(),
+                sesion.enlaceMeet()
         );
     }
 
@@ -279,6 +281,7 @@ public final class RespuestasApi {
             Long aprendizId,
             OffsetDateTime iniciaEn,
             String lugarOEnlace,
+            String enlaceMeet,
             Sesion.EstadoSesion estado,
             OffsetDateTime finConfirmacionTutor,
             OffsetDateTime finConfirmacionAprendiz,
@@ -322,7 +325,8 @@ public final class RespuestasApi {
             OffsetDateTime iniciaEn,
             String lugarOEnlace,
             Sesion.EstadoSesion estado,
-            boolean prioritaria
+            boolean prioritaria,
+            String enlaceMeet
     ) {
     }
 

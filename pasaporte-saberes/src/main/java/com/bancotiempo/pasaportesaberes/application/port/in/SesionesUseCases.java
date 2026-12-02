@@ -28,6 +28,8 @@ public interface SesionesUseCases {
 
     Sesion confirmarHorario(Long aprendizId, Long sesionId);
 
+    Sesion guardarEnlaceMeet(Long tutorId, Long sesionId, String enlaceMeet);
+
     Sesion cancelarInscripcion(Long actorId, Long sesionId);
 
     Handshake iniciarHandshake(Long tutorId, Long sesionId);
@@ -82,7 +84,8 @@ public interface SesionesUseCases {
             OffsetDateTime iniciaEn,
             String lugarOEnlace,
             Sesion.EstadoSesion estado,
-            boolean prioritaria
+            boolean prioritaria,
+            String enlaceMeet
     ) {
     }
 

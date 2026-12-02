@@ -1,5 +1,6 @@
 package com.bancotiempo.pasaportesaberes.application.service;
 
+import com.bancotiempo.pasaportesaberes.application.ErrorAplicacionException;
 import com.bancotiempo.pasaportesaberes.application.port.in.PasaporteUseCases;
 import com.bancotiempo.pasaportesaberes.application.port.in.SesionesUseCases;
 import com.bancotiempo.pasaportesaberes.application.port.out.*;
@@ -15,6 +16,7 @@ import java.util.Optional;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -124,6 +126,126 @@ class SesionesServicePoliticasTest {
     }
 
     @Test
+    void bloqueaLaGeneracionDelHandshakeAntesDeLaHoraAcordada() {
+        Sesion reservada = sesionReservada(ahora.plusSeconds(1));
+        RepositorioSesion sesiones = mock(RepositorioSesion.class);
+        RepositorioUsuario usuarios = mock(RepositorioUsuario.class);
+        when(sesiones.bloquearPorId(reservada.id())).thenReturn(Optional.of(reservada));
+        when(usuarios.buscarPorId(tutor.getId())).thenReturn(Optional.of(tutor));
+
+        SesionesService servicio = servicio(
+                sesiones,
+                mock(RepositorioBilletera.class),
+                mock(RepositorioTransaccion.class),
+                usuarios,
+                unidadDeTrabajoDirecta(),
+                mock(RepositorioReporte.class),
+                relojFijo(),
+                mock(PoliticaTope.class)
+        );
+
+        assertThatThrownBy(() -> servicio.iniciarHandshake(tutor.getId(), reservada.id()))
+                .isInstanceOf(ErrorAplicacionException.class)
+                .hasMessageContaining("hora acordada");
+    }
+
+    @Test
+    void bloqueaLaConfirmacionDeAsistenciaAntesDeLaHoraAcordada() {
+        Sesion reservada = sesionReservada(ahora.plusSeconds(1));
+        RepositorioSesion sesiones = mock(RepositorioSesion.class);
+        RepositorioUsuario usuarios = mock(RepositorioUsuario.class);
+        when(sesiones.bloquearPorId(reservada.id())).thenReturn(Optional.of(reservada));
+        when(usuarios.buscarPorId(aprendiz.getId())).thenReturn(Optional.of(aprendiz));
+
+        SesionesService servicio = servicio(
+                sesiones,
+                mock(RepositorioBilletera.class),
+                mock(RepositorioTransaccion.class),
+                usuarios,
+                unidadDeTrabajoDirecta(),
+                mock(RepositorioReporte.class),
+                relojFijo(),
+                mock(PoliticaTope.class)
+        );
+
+        assertThatThrownBy(() -> servicio.confirmarHandshake(
+                new SesionesUseCases.ConfirmarHandshake(
+                        aprendiz.getId(),
+                        reservada.id(),
+                        "a".repeat(32),
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        false
+                )
+        )).isInstanceOf(ErrorAplicacionException.class)
+                .hasMessageContaining("hora acordada");
+    }
+
+    @Test
+    void bloqueaLaConfirmacionDeFinAntesDeLaHoraAcordada() {
+        Sesion enCurso = sesionReservada(ahora.plusSeconds(1)).confirmarHandshake(aprendiz);
+        RepositorioSesion sesiones = mock(RepositorioSesion.class);
+        RepositorioUsuario usuarios = mock(RepositorioUsuario.class);
+        when(sesiones.bloquearPorId(enCurso.id())).thenReturn(Optional.of(enCurso));
+        when(usuarios.buscarPorId(tutor.getId())).thenReturn(Optional.of(tutor));
+
+        SesionesService servicio = servicio(
+                sesiones,
+                mock(RepositorioBilletera.class),
+                mock(RepositorioTransaccion.class),
+                usuarios,
+                unidadDeTrabajoDirecta(),
+                mock(RepositorioReporte.class),
+                relojFijo(),
+                mock(PoliticaTope.class)
+        );
+
+        assertThatThrownBy(() -> servicio.confirmarFinSesion(tutor.getId(), enCurso.id()))
+                .isInstanceOf(ErrorAplicacionException.class)
+                .hasMessageContaining("hora acordada");
+    }
+
+    @Test
+    void soloElTutorPuedeGuardarElEnlaceMeetDeUnaSesionReservada() {
+        Sesion reservada = sesionReservada(ahora.plusHours(1));
+        RepositorioSesion sesiones = mock(RepositorioSesion.class);
+        RepositorioUsuario usuarios = mock(RepositorioUsuario.class);
+        when(sesiones.bloquearPorId(reservada.id())).thenReturn(Optional.of(reservada));
+        when(sesiones.guardar(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(usuarios.buscarPorId(tutor.getId())).thenReturn(Optional.of(tutor));
+        when(usuarios.buscarPorId(aprendiz.getId())).thenReturn(Optional.of(aprendiz));
+
+        SesionesService servicio = servicio(
+                sesiones,
+                mock(RepositorioBilletera.class),
+                mock(RepositorioTransaccion.class),
+                usuarios,
+                unidadDeTrabajoDirecta(),
+                mock(RepositorioReporte.class),
+                relojFijo(),
+                mock(PoliticaTope.class)
+        );
+
+        assertThatThrownBy(() -> servicio.guardarEnlaceMeet(
+                aprendiz.getId(),
+                reservada.id(),
+                "https://meet.google.com/abc-defg-hij"
+        )).isInstanceOf(ErrorAplicacionException.class);
+
+        Sesion actualizada = servicio.guardarEnlaceMeet(
+                tutor.getId(),
+                reservada.id(),
+                "https://meet.google.com/abc-defg-hij"
+        );
+
+        assertThat(actualizada.enlaceMeet())
+                .isEqualTo("https://meet.google.com/abc-defg-hij");
+    }
+
+    @Test
     void ajusteAdministrativoLiquidaHorasAlDestinoYDevuelveElRestoConAuditoria() {
         Sesion disputada = sesionReservada(ahora.minusHours(1)).disputar(aprendiz);
         Reporte reporte = new Reporte(
@@ -228,7 +350,7 @@ class SesionesServicePoliticasTest {
 
     @Test
     void renuevaHandshakeExpiradoReutilizandoLaEvidenciaExistente() {
-        Sesion reservada = sesionReservada(ahora.plusHours(2));
+        Sesion reservada = sesionReservada(ahora.minusMinutes(1));
         Evidencia expirada = new Evidencia(
                 81L,
                 reservada,

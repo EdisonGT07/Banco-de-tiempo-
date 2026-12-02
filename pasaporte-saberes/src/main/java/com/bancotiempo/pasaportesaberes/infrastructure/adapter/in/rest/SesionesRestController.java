@@ -116,6 +116,19 @@ public class SesionesRestController {
         ));
     }
 
+    @PostMapping("/{sesionId}/enlace-meet")
+    public RespuestasApi.SesionResponse guardarEnlaceMeet(
+            @PathVariable Long sesionId,
+            @Valid @RequestBody EnlaceMeetRequest request,
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        return RespuestasApi.sesion(sesiones.guardarEnlaceMeet(
+                IdentidadAutenticada.usuarioId(jwt),
+                sesionId,
+                request.enlaceMeet()
+        ));
+    }
+
     @DeleteMapping("/{sesionId}/inscripcion")
     public RespuestasApi.SesionResponse cancelarInscripcion(
             @PathVariable Long sesionId,
@@ -223,6 +236,11 @@ public class SesionesRestController {
     public record PropuestaHorarioRequest(
             @NotNull java.time.OffsetDateTime iniciaEn,
             @Size(max = 300) String lugarOEnlace
+    ) {
+    }
+
+    public record EnlaceMeetRequest(
+            @NotBlank @Size(max = 2048) String enlaceMeet
     ) {
     }
 

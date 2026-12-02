@@ -7,6 +7,7 @@ export interface Sesion {
   aprendizId: number | null
   iniciaEn: string
   lugarOEnlace: string | null
+  enlaceMeet: string | null
   estado: string
   finConfirmacionTutor: string | null
   finConfirmacionAprendiz: string | null
@@ -49,6 +50,7 @@ export interface SesionResumen {
   lugarOEnlace: string | null
   estado: string
   prioritaria: boolean
+  enlaceMeet: string | null
 }
 
 export interface HistorialSesion {
@@ -124,6 +126,13 @@ export function proponerHorario(
 export function confirmarHorario(sesionId: number): Promise<Sesion> {
   return apiRequest<Sesion>(`/sesiones/${sesionId}/confirmacion-horario`, {
     method: 'POST',
+  })
+}
+
+export function guardarEnlaceMeet(sesionId: number, enlaceMeet: string): Promise<Sesion> {
+  return apiRequest<Sesion>(`/sesiones/${sesionId}/enlace-meet`, {
+    method: 'POST',
+    body: JSON.stringify({ enlaceMeet }),
   })
 }
 

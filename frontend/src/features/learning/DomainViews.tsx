@@ -10,7 +10,7 @@ import {
   consultarDisponibilidadPrioritaria,
   consultarHistorial,
   consultarSesionesActivas,
-  consultarSesionesDisponibles,
+  guardarEnlaceMeet,
   iniciarHandshake,
   inscribirseSesion,
   proponerHorario,
@@ -396,7 +396,6 @@ export function VistaSesiones() {
   const [consienteEvidencia, setConsienteEvidencia] = useState(false)
   const [disponibilidadPrioritaria, setDisponibilidadPrioritaria] =
     useState<SesionPrioritaria[]>([])
-  const [sesionesDisponibles, setSesionesDisponibles] = useState<SesionResumen[]>([])
   const [sesionesActivas, setSesionesActivas] = useState<SesionResumen[]>([])
   const [solicitudesTutoria, setSolicitudesTutoria] = useState<SesionResumen[]>([])
   const [historialSesiones, setHistorialSesiones] = useState<HistorialSesion[]>([])
@@ -406,16 +405,22 @@ export function VistaSesiones() {
   const [procesando, setProcesando] = useState(false)
   const [exito, setExito] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [ahora, setAhora] = useState(0)
 
   const idSesion = Number(sesionId)
   const sesionSeleccionada = sesionesActivas.find(
     (sesionActiva) => sesionActiva.sesionId === idSesion,
   )
-  const historialParaCalificar = historialSesiones.filter((item) => !item.parcial)
+  const sesionIniciada = Boolean(
+    sesionSeleccionada?.iniciaEn
+      && Date.parse(sesionSeleccionada.iniciaEn) <= ahora,
+  )
+  const historialParaCalificar = historialSesiones.filter(
+    (item) => !item.parcial && Date.parse(item.iniciaEn) <= ahora,
+  )
 
   const consultarDatosSesiones = useCallback(
     () => Promise.all([
-      consultarSesionesDisponibles(),
       consultarSesionesActivas(),
       consultarHistorial(),
     ]),
@@ -423,11 +428,9 @@ export function VistaSesiones() {
   )
 
   const actualizarSesiones = useCallback((
-    disponibles: SesionResumen[],
     activas: SesionResumen[],
     historial: HistorialSesion[],
   ) => {
-    setSesionesDisponibles(disponibles)
     setSolicitudesTutoria(activas.filter((sesion) =>
       sesion.estado === 'SOLICITADA' || sesion.estado === 'HORARIO_PROPUESTO'))
     const sesionesGestionables = activas.filter((sesion) =>
@@ -452,8 +455,8 @@ export function VistaSesiones() {
 
   const cargarSesiones = useCallback(async () => {
     try {
-      const [disponibles, activas, historial] = await consultarDatosSesiones()
-      actualizarSesiones(disponibles, activas, historial)
+      const [activas, historial] = await consultarDatosSesiones()
+      actualizarSesiones(activas, historial)
     } catch (problema) {
       setError(
         problema instanceof Error
@@ -483,8 +486,8 @@ export function VistaSesiones() {
   useEffect(() => {
     let vigente = true
     void consultarDatosSesiones()
-      .then(([disponibles, activas, historial]) => {
-        if (vigente) actualizarSesiones(disponibles, activas, historial)
+      .then(([activas, historial]) => {
+        if (vigente) actualizarSesiones(activas, historial)
       })
       .catch((problema: unknown) => {
         if (vigente) setError(
@@ -498,6 +501,16 @@ export function VistaSesiones() {
       })
     return () => { vigente = false }
   }, [consultarDatosSesiones, actualizarSesiones])
+
+  useEffect(() => {
+    const temporizador = window.setInterval(() => setAhora(Date.now()), 1000)
+    return () => window.clearInterval(temporizador)
+  }, [])
+
+  useEffect(() => {
+    const temporizador = window.setInterval(() => void cargarSesiones(), 30_000)
+    return () => window.clearInterval(temporizador)
+  }, [cargarSesiones])
 
   useEffect(() => {
     let vigente = true
@@ -591,13 +604,6 @@ export function VistaSesiones() {
     )
   }
 
-  async function tomarSesionDisponible(sesionDisponible: SesionResumen) {
-    await ejecutarYRecargar(
-      () => inscribirseSesion(sesionDisponible.sesionId),
-      'Te inscribiste en la sesión.',
-    )
-  }
-
   async function tomarEspacioPrioritario(espacio: SesionPrioritaria) {
     await ejecutarYRecargar(
       () => inscribirseSesion(espacio.id),
@@ -638,6 +644,16 @@ export function VistaSesiones() {
         lugarOEnlace || undefined,
       ),
       'Horario propuesto. El aprendiz debe confirmarlo para reservar la sesión.',
+    )
+  }
+
+  async function enviarEnlaceMeet(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const datos = new FormData(event.currentTarget)
+    const enlaceMeet = String(datos.get('enlaceMeet') ?? '').trim()
+    await ejecutarYRecargar(
+      () => guardarEnlaceMeet(idSesion, enlaceMeet),
+      'Enlace de Google Meet guardado y compartido con el aprendiz.',
     )
   }
 
@@ -724,14 +740,22 @@ export function VistaSesiones() {
                                 className="campo-etiqueta"
                                 htmlFor={`lugar-solicitud-${solicitud.sesionId}`}
                               >
-                                Lugar o enlace <span className="campo-opcional">(opcional)</span>
+                                Lugar <span className="campo-opcional">(opcional)</span>
                               </label>
                               <input
                                 id={`lugar-solicitud-${solicitud.sesionId}`}
                                 name="lugarOEnlace"
                                 type="text"
                                 maxLength={300}
+                                aria-describedby={`lugar-solicitud-ayuda-${solicitud.sesionId}`}
                               />
+                              <p
+                                id={`lugar-solicitud-ayuda-${solicitud.sesionId}`}
+                                className="campo-pista"
+                              >
+                                Para sesiones virtuales, el tutor compartirá después el enlace
+                                real de Meet.
+                              </p>
                             </div>
                             <button
                               className="btn btn-primario"
@@ -774,41 +798,6 @@ export function VistaSesiones() {
                     </li>
                   )
                 })}
-              </ul>
-            )}
-          </section>
-
-          <section className="panel" aria-labelledby="sesiones-disponibles-titulo">
-            <h3 id="sesiones-disponibles-titulo">Sesiones disponibles</h3>
-            <p>Selecciona una sesión próxima para reservarla.</p>
-            {cargandoSesiones ? (
-              <p role="status">Cargando sesiones…</p>
-            ) : sesionesDisponibles.length === 0 ? (
-              <p>No hay sesiones disponibles en este momento.</p>
-            ) : (
-              <ul style={{ display: 'grid', gap: 'var(--esp-3)', paddingLeft: '1.25rem' }}>
-                {sesionesDisponibles.map((disponible) => (
-                  <li key={disponible.sesionId}>
-                    <article>
-                      <strong>{disponible.habilidad}</strong>
-                      <p>
-                        Tutor: {disponible.nombreTutor} · {disponible.duracionHoras} horas ·{' '}
-                        {disponible.iniciaEn
-                          ? new Date(disponible.iniciaEn).toLocaleString('es-CO')
-                          : 'Horario pendiente'}
-                      </p>
-                      {disponible.lugarOEnlace && <p>{disponible.lugarOEnlace}</p>}
-                      <button
-                        className="btn btn-primario"
-                        type="button"
-                        disabled={procesando}
-                        onClick={() => void tomarSesionDisponible(disponible)}
-                      >
-                        Reservar sesión
-                      </button>
-                    </article>
-                  </li>
-                ))}
               </ul>
             )}
           </section>
@@ -903,7 +892,7 @@ export function VistaSesiones() {
               <button
                 className="btn btn-secundario"
                 type="button"
-                disabled={procesando || sesionSeleccionada?.estado !== 'RESERVADA'}
+                disabled={procesando || sesionSeleccionada?.estado !== 'RESERVADA' || !sesionIniciada}
                 onClick={() => void generarHandshake()}
               >
                 Generar o renovar handshake
@@ -911,7 +900,7 @@ export function VistaSesiones() {
               <button
                 className="btn btn-primario"
                 type="button"
-                disabled={procesando || !['EN_CURSO', 'PENDIENTE_CONFIRMACION'].includes(sesionSeleccionada?.estado ?? '')}
+                disabled={procesando || !['EN_CURSO', 'PENDIENTE_CONFIRMACION'].includes(sesionSeleccionada?.estado ?? '') || !sesionIniciada}
                 onClick={() => void ejecutarYRecargar(
                   () => confirmarFin(idSesion),
                   'Fin de sesión confirmado.',
@@ -974,9 +963,93 @@ export function VistaSesiones() {
                     ? new Date(sesionSeleccionada.iniciaEn).toLocaleString('es-CO')
                     : 'Horario pendiente'}
                 </span>
+                {sesionSeleccionada.estado === 'RESERVADA' && !sesionIniciada && (
+                  <p role="status">
+                    El inicio, el cierre y la calificación estarán habilitados desde la hora
+                    acordada.
+                  </p>
+                )}
               </div>
             )}
           </form>
+
+          {sesionSeleccionada
+            && ['RESERVADA', 'EN_CURSO'].includes(sesionSeleccionada.estado) && (
+              <section className="panel" aria-labelledby="enlace-meet-titulo">
+                <h3 id="enlace-meet-titulo">Google Meet</h3>
+                {sesionSeleccionada.tutorId === perfil?.id ? (
+                  <>
+                    <p>
+                      Después de confirmar el horario, crea la reunión y comparte aquí su
+                      enlace para el aprendiz.
+                    </p>
+                    <a
+                      className="btn btn-secundario"
+                      href="https://meet.google.com/home"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Abrir Google Meet
+                    </a>
+                    <form
+                      key={`${sesionSeleccionada.sesionId}:${sesionSeleccionada.enlaceMeet ?? ''}`}
+                      aria-labelledby="enlace-meet-titulo"
+                      onSubmit={(event) => void enviarEnlaceMeet(event)}
+                    >
+                      <div className="campo">
+                        <label className="campo-etiqueta" htmlFor="enlace-meet">
+                          Enlace de la reunión
+                        </label>
+                        <input
+                          id="enlace-meet"
+                          name="enlaceMeet"
+                          type="url"
+                          maxLength={2048}
+                          autoComplete="url"
+                          autoCorrect="off"
+                          autoCapitalize="none"
+                          spellCheck={false}
+                          defaultValue={sesionSeleccionada.enlaceMeet ?? ''}
+                          placeholder="https://meet.google.com/..."
+                          required
+                        />
+                      </div>
+                      <button
+                        className="btn btn-primario"
+                        type="submit"
+                        disabled={procesando}
+                      >
+                        Guardar enlace para el aprendiz
+                      </button>
+                    </form>
+                    {sesionSeleccionada.enlaceMeet && (
+                      <p>
+                        Enlace compartido:{' '}
+                        <a
+                          href={sesionSeleccionada.enlaceMeet}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          Abrir reunión
+                        </a>
+                      </p>
+                    )}
+                  </>
+                ) : sesionSeleccionada.enlaceMeet ? (
+                  <p role="status">
+                    <a
+                      href={sesionSeleccionada.enlaceMeet}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Unirse a la reunión de Google Meet
+                    </a>
+                  </p>
+                ) : (
+                  <p>El tutor aún no ha compartido el enlace de la reunión.</p>
+                )}
+              </section>
+            )}
 
           {/* Reportar problema */}
           <form
@@ -1104,7 +1177,7 @@ export function VistaSesiones() {
             <button
               className="btn btn-primario"
               type="submit"
-              disabled={procesando || sesionSeleccionada?.estado !== 'RESERVADA'}
+              disabled={procesando || sesionSeleccionada?.estado !== 'RESERVADA' || !sesionIniciada}
               style={{ marginTop: 'var(--esp-4)' }}
             >
               Confirmar asistencia
@@ -1121,7 +1194,9 @@ export function VistaSesiones() {
                 </label>
                 <select
                   id="cal-sesion"
-                  value={sesionCalificarId}
+                  value={historialParaCalificar.some(
+                    (item) => String(item.sesionId) === sesionCalificarId,
+                  ) ? sesionCalificarId : ''}
                   onChange={(event) => setSesionCalificarId(event.target.value)}
                   required
                 >
@@ -1168,7 +1243,9 @@ export function VistaSesiones() {
             <button
               className="btn btn-primario"
               type="button"
-              disabled={procesando || !sesionCalificarId}
+              disabled={procesando || !historialParaCalificar.some(
+                (item) => String(item.sesionId) === sesionCalificarId,
+              )}
               style={{ marginTop: 'var(--esp-4)' }}
               onClick={() => void ejecutarYRecargar(
                   () => calificarSesion(

@@ -1,6 +1,8 @@
 package com.bancotiempo.pasaportesaberes.application.service;
 
+import com.bancotiempo.pasaportesaberes.application.ErrorAplicacionException;
 import com.bancotiempo.pasaportesaberes.application.port.in.PasaporteUseCases;
+import com.bancotiempo.pasaportesaberes.application.port.in.ReputacionUseCases;
 import com.bancotiempo.pasaportesaberes.application.port.out.Reloj;
 import com.bancotiempo.pasaportesaberes.application.port.out.RepositorioResena;
 import com.bancotiempo.pasaportesaberes.application.port.out.RepositorioSesion;
@@ -20,6 +22,8 @@ import java.util.Optional;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -67,6 +71,107 @@ class ReputacionServiceTest {
         assertThat(reputacion.promedioPonderado()).isEqualByComparingTo("3.29");
         assertThat(reputacion.aprendicesDistintos()).isEqualTo(2);
         assertThat(reputacion.cantidadResenas()).isEqualTo(3);
+    }
+
+    @Test
+    void rechazaCalificarAntesDeLaHoraAcordada() {
+        Sesion sesion = sesionCompletada(41L, ahora.plusSeconds(1));
+        RepositorioUsuario usuarios = mock(RepositorioUsuario.class);
+        RepositorioSesion sesiones = mock(RepositorioSesion.class);
+        RepositorioResena resenas = mock(RepositorioResena.class);
+        Reloj reloj = relojFijo();
+        when(sesiones.buscarPorId(sesion.id())).thenReturn(Optional.of(sesion));
+        when(usuarios.buscarPorId(aprendizUno.getId())).thenReturn(Optional.of(aprendizUno));
+
+        ReputacionService servicio = servicio(usuarios, sesiones, resenas, reloj);
+
+        assertThatThrownBy(() -> servicio.calificarSesion(
+                new ReputacionUseCases.CalificarSesion(
+                        aprendizUno.getId(),
+                        sesion.id(),
+                        (short) 5,
+                        null
+                )
+        )).isInstanceOf(ErrorAplicacionException.class)
+                .hasMessageContaining("hora acordada");
+    }
+
+    @Test
+    void permiteCalificarAlLlegarLaHoraAcordada() {
+        Sesion sesion = sesionCompletada(42L, ahora);
+        RepositorioUsuario usuarios = mock(RepositorioUsuario.class);
+        RepositorioSesion sesiones = mock(RepositorioSesion.class);
+        RepositorioResena resenas = mock(RepositorioResena.class);
+        Reloj reloj = relojFijo();
+        when(sesiones.buscarPorId(sesion.id())).thenReturn(Optional.of(sesion));
+        when(usuarios.buscarPorId(aprendizUno.getId())).thenReturn(Optional.of(aprendizUno));
+        when(resenas.listarPorSesion(sesion.id())).thenReturn(List.of());
+        when(resenas.guardar(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        ReputacionService servicio = servicio(usuarios, sesiones, resenas, reloj);
+
+        assertThat(servicio.calificarSesion(new ReputacionUseCases.CalificarSesion(
+                aprendizUno.getId(),
+                sesion.id(),
+                (short) 5,
+                null
+        )).sesion().id()).isEqualTo(sesion.id());
+    }
+
+    private ReputacionService servicio(
+            RepositorioUsuario usuarios,
+            RepositorioSesion sesiones,
+            RepositorioResena resenas,
+            Reloj reloj
+    ) {
+        return new ReputacionService(
+                usuarios,
+                sesiones,
+                resenas,
+                new UnidadDeTrabajo() {
+                    @Override
+                    public <T> T ejecutar(Supplier<T> operacion) {
+                        return operacion.get();
+                    }
+                },
+                reloj,
+                mock(PasaporteUseCases.class)
+        );
+    }
+
+    private Reloj relojFijo() {
+        Reloj reloj = mock(Reloj.class);
+        when(reloj.ahora()).thenReturn(ahora);
+        return reloj;
+    }
+
+    private Sesion sesionCompletada(Long id, OffsetDateTime iniciaEn) {
+        Oferta oferta = new Oferta(
+                id,
+                tutor,
+                habilidad,
+                "Oferta",
+                BigDecimal.ONE,
+                Oferta.Modalidad.VIRTUAL,
+                null,
+                Oferta.DestinoHoras.BILLETERA_PROPIA,
+                null,
+                true,
+                ahora.minusDays(1)
+        );
+        return new Sesion(
+                id,
+                oferta,
+                aprendizUno,
+                iniciaEn,
+                null,
+                Sesion.EstadoSesion.COMPLETADA,
+                ahora,
+                ahora,
+                null,
+                0,
+                ahora.minusDays(1)
+        );
     }
 
     private Resena resena(

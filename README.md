@@ -239,12 +239,12 @@ administrativos se guardan en la base de datos mediante la migración Flyway V4.
 
 ## Agenda y vencimientos de sesiones
 
-La vista de sesiones consulta las sesiones disponibles y las sesiones activas de la
-persona autenticada, por lo que ya no es necesario escribir sus IDs para realizar
-acciones. El servidor evita cruces de horario para tutores y aprendices en sesiones
-programadas, reservadas, en curso, pendientes de confirmación, expiradas o disputadas.
-Los horarios consecutivos son válidos cuando una sesión termina exactamente al iniciar
-la siguiente.
+La vista de sesiones consulta las sesiones activas de la persona autenticada, por lo
+que ya no es necesario escribir sus IDs para realizar acciones; las sesiones
+disponibles se exploran desde **Explorar**. El servidor evita cruces de horario para
+tutores y aprendices en sesiones programadas, reservadas, en curso, pendientes de
+confirmación, expiradas o disputadas. Los horarios consecutivos son válidos cuando una
+sesión termina exactamente al iniciar la siguiente.
 
 Un handshake puede renovarse solo si venció o alcanzó el límite de intentos; una
 credencial ya consumida no se puede reutilizar. Si una persona deja pendiente la
@@ -271,15 +271,21 @@ un índice para localizar confirmaciones vencidas.
 Desde **Explorar**, el aprendiz puede solicitar una oferta. La solicitud aparece en
 **Mis sesiones** para ambas personas; el tutor propone una fecha y hora y, si el aprendiz
 confirma, el sistema reserva las horas y la sesión queda en estado `RESERVADA`. La sesión
-no inicia hasta que ambos se encuentren y completen el handshake habitual. Cualquiera de
-las dos personas puede cancelar una solicitud o rechazar el horario antes de confirmarlo.
+no inicia hasta la hora acordada y hasta que ambos se encuentren y completen el handshake
+habitual. El servidor bloquea el inicio, el cierre y la calificación antes de esa hora.
+Cualquiera de las dos personas puede cancelar una solicitud o rechazar el horario antes
+de confirmarlo. Una vez confirmado el horario, el tutor puede abrir Google Meet, crear la
+reunión y guardar su enlace real; el aprendiz lo ve en **Mis sesiones**.
 
 | Método | Ruta | Propósito |
 |--------|------|-----------|
 | `POST` | `/api/v1/catalogo/ofertas/{ofertaId}/solicitudes` | Solicitar una tutoría publicada |
 | `POST` | `/api/v1/sesiones/{sesionId}/propuesta-horario` | El tutor propone `iniciaEn` y, opcionalmente, `lugarOEnlace` |
 | `POST` | `/api/v1/sesiones/{sesionId}/confirmacion-horario` | El aprendiz confirma la propuesta y reserva las horas |
+| `POST` | `/api/v1/sesiones/{sesionId}/enlace-meet` | El tutor comparte el enlace HTTPS de la reunión; body: `{"enlaceMeet":"https://meet.google.com/..."}` |
 | `DELETE` | `/api/v1/sesiones/{sesionId}/inscripcion` | Cancelar o rechazar una solicitud/propuesta pendiente |
 
 La migración Flyway V7 agrega los estados `SOLICITADA` y `HORARIO_PROPUESTO`; las horas
-solo se reservan al confirmar el horario.
+solo se reservan al confirmar el horario. La migración V8 agrega el almacenamiento del
+enlace real de Google Meet, que solo puede actualizar el tutor de una sesión reservada o
+en curso.

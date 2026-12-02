@@ -32,6 +32,9 @@ public class SesionJpaEntity {
     @Column(name = "lugar_o_enlace", length = 300)
     private String lugarOEnlace;
 
+    @Column(name = "enlace_meet", length = 2048)
+    private String enlaceMeet;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "estado", nullable = false, length = 24)
     private Sesion.EstadoSesion estado;
@@ -112,6 +115,14 @@ public class SesionJpaEntity {
 
     public void setLugarOEnlace(String lugarOEnlace) {
         this.lugarOEnlace = lugarOEnlace;
+    }
+
+    public String getEnlaceMeet() {
+        return enlaceMeet;
+    }
+
+    public void setEnlaceMeet(String enlaceMeet) {
+        this.enlaceMeet = enlaceMeet;
     }
 
     public Sesion.EstadoSesion getEstado() {
