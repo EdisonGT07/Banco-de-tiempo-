@@ -110,6 +110,8 @@ public final class SesionesService implements SesionesUseCases {
         }
         buscarPersona(personaId);
         return sesiones.listarPorPersona(personaId).stream()
+                .filter(sesion -> sesion.estado() == Sesion.EstadoSesion.COMPLETADA
+                        || sesion.estado() == Sesion.EstadoSesion.RESUELTA)
                 .sorted(Comparator.comparing(Sesion::iniciaEn).reversed())
                 .flatMap(sesion -> {
                     boolean parcial = sesion.estado() == Sesion.EstadoSesion.RESUELTA;

@@ -28,6 +28,7 @@ import java.util.function.Supplier;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -153,6 +154,9 @@ class CuentasServiceTest {
     @Test
     void permiteElegirAvatarGenericoSinSubirFoto() {
         Persona persona = persona();
+        String rutaAnterior =
+                "perfiles/42/11111111-1111-4111-8111-111111111111.png";
+        persona.setRutaFotoPerfil(rutaAnterior);
         when(usuarios.buscarPorId(42L)).thenReturn(Optional.of(persona));
         when(usuarios.guardarPersona(persona)).thenReturn(persona);
 
@@ -167,13 +171,17 @@ class CuentasServiceTest {
         assertThat(actualizada.fotoPerfilUrl()).isNull();
         verify(almacenFotosPerfil, never())
                 .guardarFotoPerfil(any(), any(), any());
+        verify(almacenFotosPerfil).eliminarFotoPerfil(42L, rutaAnterior);
     }
 
     @Test
     void guardaLaFotoYDevuelveUnaUrlFirmada() {
         Persona persona = persona();
+        String rutaAnterior =
+                "perfiles/42/11111111-1111-4111-8111-111111111111.png";
+        persona.setRutaFotoPerfil(rutaAnterior);
         byte[] foto = {1, 2, 3};
-        String ruta = "perfiles/42/foto.png";
+        String ruta = "perfiles/42/22222222-2222-4222-8222-222222222222.png";
         String url = "https://example.supabase.co/storage/v1/object/sign/evidencias/" + ruta;
         when(usuarios.buscarPorId(42L)).thenReturn(Optional.of(persona));
         when(almacenFotosPerfil.guardarFotoPerfil(42L, foto, "image/png")).thenReturn(ruta);
@@ -191,6 +199,10 @@ class CuentasServiceTest {
         assertThat(actualizada.fotoPerfilUrl()).isEqualTo(url);
         verify(almacenFotosPerfil).guardarFotoPerfil(42L, foto, "image/png");
         verify(almacenFotosPerfil).crearUrlFirmada(ruta);
+        var orden = inOrder(usuarios, almacenFotosPerfil);
+        orden.verify(usuarios).guardarPersona(persona);
+        orden.verify(almacenFotosPerfil).crearUrlFirmada(ruta);
+        orden.verify(almacenFotosPerfil).eliminarFotoPerfil(42L, rutaAnterior);
     }
 
     @Test

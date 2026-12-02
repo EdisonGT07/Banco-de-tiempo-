@@ -105,6 +105,13 @@ Las fotos de perfil se guardan en la carpeta `perfiles/` del bucket y se muestra
 URLs firmadas de acceso temporal. Para habilitar la carga de fotos, configura estas tres
 variables y asegúrate de que el bucket de Supabase exista. Si no se configura el almacenamiento,
 las cuentas aún pueden usar avatares genéricos.
+Al reemplazar una foto o seleccionar un avatar genérico, el backend elimina de Supabase Storage
+la foto anterior después de guardar el cambio en el perfil.
+
+Cada desarrollador debe configurar las variables de almacenamiento en su propio equipo;
+no se incluyen al subir o clonar el repositorio. `start.ps1` las carga al proceso del backend
+y muestra una advertencia si falta la URL o la clave. Nunca subas `SUPABASE_SERVICE_ROLE_KEY`
+al repositorio ni la pongas en variables `VITE_*`.
 
 ---
 

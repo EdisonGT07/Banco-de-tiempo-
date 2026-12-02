@@ -139,6 +139,52 @@ class SesionesServiceHistorialTest {
         assertThat(servicio.consultarHistorial(42L)).isEmpty();
     }
 
+    @Test
+    void omiteSolicitudesSinHorarioAlConstruirElHistorial() {
+        Persona persona = persona(42L, "Ada");
+        Persona tutora = persona(17L, "Lucía");
+        OffsetDateTime creadaEn = OffsetDateTime.parse("2026-03-10T15:00:00Z");
+        Oferta oferta = new Oferta(
+                5L,
+                tutora,
+                new Habilidad(1L, "Guitarra", "Arte y cultura"),
+                "Clase de guitarra",
+                new BigDecimal("1.50"),
+                Oferta.Modalidad.VIRTUAL,
+                null,
+                Oferta.DestinoHoras.BILLETERA_PROPIA,
+                null,
+                true,
+                creadaEn.minusDays(2)
+        );
+        Sesion solicitada = new Sesion(
+                5L,
+                oferta,
+                persona,
+                null,
+                null,
+                Sesion.EstadoSesion.SOLICITADA,
+                null,
+                null,
+                null,
+                0,
+                creadaEn
+        );
+        Sesion completada = sesion(
+                1L,
+                tutora,
+                persona,
+                creadaEn.minusDays(1),
+                Sesion.EstadoSesion.COMPLETADA
+        );
+        when(usuarios.buscarPorId(42L)).thenReturn(Optional.of(persona));
+        when(sesiones.listarPorPersona(42L)).thenReturn(List.of(solicitada, completada));
+
+        assertThat(servicio.consultarHistorial(42L))
+                .extracting(SesionesUseCases.HistorialSesion::sesionId)
+                .containsExactly(1L);
+    }
+
     private static Sesion sesion(
             Long id,
             Persona tutora,

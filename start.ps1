@@ -75,6 +75,25 @@ if ($missingSettings.Count -gt 0) {
     throw "Faltan variables requeridas: $($missingSettings -join ', '). Configúralas según la sección 'Variables de entorno' del README."
 }
 
+$storageSettings = @('SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_STORAGE_BUCKET')
+$missingStorageSettings = @()
+
+foreach ($name in $storageSettings) {
+    $value = Get-ConfiguredValue -Name $name
+    if ([string]::IsNullOrWhiteSpace($value)) {
+        if ($name -ne 'SUPABASE_STORAGE_BUCKET') {
+            $missingStorageSettings += $name
+        }
+    }
+    else {
+        [System.Environment]::SetEnvironmentVariable($name, $value, 'Process')
+    }
+}
+
+if ($missingStorageSettings.Count -gt 0) {
+    Write-Warning "La carga de fotos requiere configurar: $($missingStorageSettings -join ', '). Consulta la sección 'Variables de entorno' del README."
+}
+
 $backendPort = Select-AvailablePort -PreferredPort 8080 -FallbackPort 8081 -ServiceName 'backend'
 $frontendPort = Select-AvailablePort -PreferredPort 5173 -FallbackPort 5174 -ServiceName 'frontend'
 

@@ -18,6 +18,11 @@ public class ErrorAplicacionException extends RuntimeException {
         this.codigo = codigo;
     }
 
+    public ErrorAplicacionException(Codigo codigo, String mensaje, Throwable causa) {
+        super(mensaje, causa);
+        this.codigo = codigo;
+    }
+
     public Codigo getCodigo() {
         return codigo;
     }

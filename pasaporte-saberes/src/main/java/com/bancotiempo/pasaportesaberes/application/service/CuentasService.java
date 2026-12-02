@@ -190,7 +190,7 @@ public final class CuentasService implements CuentasUseCases {
             throw error(ErrorAplicacionException.Codigo.VALIDACION,
                     "Selecciona una foto o un avatar para el perfil");
         }
-        return unidadDeTrabajo.ejecutar(() -> {
+        ResultadoActualizacionAvatar actualizacion = unidadDeTrabajo.ejecutar(() -> {
             Usuario usuario = usuarios.buscarPorId(usuarioId)
                     .orElseThrow(() -> error(
                             ErrorAplicacionException.Codigo.NO_ENCONTRADO,
@@ -200,17 +200,31 @@ public final class CuentasService implements CuentasUseCases {
                         "Solo las cuentas de persona pueden actualizar este perfil");
             }
 
-            if (foto != null) {
-                persona.setRutaFotoPerfil(
-                        almacenFotosPerfil.guardarFotoPerfil(usuarioId, foto, tipoContenido));
-            } else {
-                persona.setRutaFotoPerfil(null);
-            }
+            String rutaAnterior = persona.getRutaFotoPerfil();
+            String rutaNueva = foto == null
+                    ? null
+                    : almacenFotosPerfil.guardarFotoPerfil(usuarioId, foto, tipoContenido);
+            persona.setRutaFotoPerfil(rutaNueva);
             if (avatarPerfil != null) {
                 persona.setAvatarPerfil(avatarPerfil);
             }
-            return perfil(usuarios.guardarPersona(persona));
+            return new ResultadoActualizacionAvatar(
+                    perfil(usuarios.guardarPersona(persona)),
+                    rutaAnterior,
+                    rutaNueva
+            );
         });
+        if (actualizacion.rutaAnterior() != null
+                && !Objects.equals(
+                        actualizacion.rutaAnterior(),
+                        actualizacion.rutaNueva()
+                )) {
+            almacenFotosPerfil.eliminarFotoPerfil(
+                    usuarioId,
+                    actualizacion.rutaAnterior()
+            );
+        }
+        return actualizacion.perfil();
     }
 
     private static void validarRegistro(RegistroUsuario solicitud) {
@@ -303,5 +317,12 @@ public final class CuentasService implements CuentasUseCases {
             String mensaje
     ) {
         return new ErrorAplicacionException(codigo, mensaje);
+    }
+
+    private record ResultadoActualizacionAvatar(
+            Perfil perfil,
+            String rutaAnterior,
+            String rutaNueva
+    ) {
     }
 }

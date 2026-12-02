@@ -3,14 +3,17 @@ package com.bancotiempo.pasaportesaberes.infrastructure.adapter.out.storage;
 import com.bancotiempo.pasaportesaberes.application.ErrorAplicacionException;
 import com.bancotiempo.pasaportesaberes.application.port.out.AlmacenEvidencias;
 import com.bancotiempo.pasaportesaberes.application.port.out.AlmacenFotosPerfil;
-import org.springframework.http.InvalidMediaTypeException;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.MediaType;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.InvalidMediaTypeException;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 
 import java.net.URI;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
@@ -102,6 +105,40 @@ public class SupabaseStorageAlmacenEvidencias implements AlmacenEvidencias, Alma
         String urlFirmada = respuesta.get("signedURL");
         return supabaseUrl.replaceAll("/+$", "") + "/storage/v1"
                 + (urlFirmada.startsWith("/") ? urlFirmada : "/" + urlFirmada);
+    }
+
+    @Override
+    public void eliminarFotoPerfil(Long usuarioId, String rutaObjeto) {
+        String patronRuta = usuarioId == null || usuarioId <= 0
+                ? ""
+                : "perfiles/" + usuarioId + "/[0-9a-fA-F-]+\\.(jpg|png|webp)";
+        if (rutaObjeto == null || !rutaObjeto.matches(patronRuta)) {
+            throw new IllegalArgumentException(
+                    "La ruta de la foto de perfil no corresponde al usuario");
+        }
+        validarConfiguracion();
+        URI destino = URI.create(
+                supabaseUrl.replaceAll("/+$", "")
+                        + "/storage/v1/object/" + bucket
+        );
+        try {
+            restClient.method(HttpMethod.DELETE)
+                    .uri(destino)
+                    .headers(cabeceras -> {
+                        cabeceras.setBearerAuth(serviceRoleKey);
+                        cabeceras.set("apikey", serviceRoleKey);
+                    })
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(Map.of("prefixes", List.of(rutaObjeto)))
+                    .retrieve()
+                    .toBodilessEntity();
+        } catch (RestClientException causa) {
+            throw new ErrorAplicacionException(
+                    ErrorAplicacionException.Codigo.SERVICIO_NO_DISPONIBLE,
+                    "No se pudo eliminar la foto anterior de Supabase Storage",
+                    causa
+            );
+        }
     }
 
     private void subirObjeto(String rutaObjeto, byte[] contenido, MediaType tipo) {
