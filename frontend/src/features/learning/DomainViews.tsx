@@ -285,15 +285,31 @@ export function VistaBilletera() {
 
   useEffect(() => {
     let vigente = true
-    void consultarBilletera()
-      .then((resultado) => { if (vigente) setBilletera(resultado) })
-      .catch((problema: unknown) => {
+    const cargarBilletera = async () => {
+      try {
+        const resultado = await consultarBilletera()
+        if (!vigente) return
+        setBilletera(resultado)
+        setError(null)
+      } catch (problema: unknown) {
         if (vigente) setError(
           problema instanceof Error ? problema.message : 'No se pudo consultar la billetera.',
         )
-      })
-      .finally(() => { if (vigente) setCargando(false) })
-    return () => { vigente = false }
+      } finally {
+        if (vigente) setCargando(false)
+      }
+    }
+    const actualizarSiVisible = () => {
+      if (document.visibilityState === 'visible') void cargarBilletera()
+    }
+    void cargarBilletera()
+    const temporizador = window.setInterval(actualizarSiVisible, 30_000)
+    document.addEventListener('visibilitychange', actualizarSiVisible)
+    return () => {
+      vigente = false
+      window.clearInterval(temporizador)
+      document.removeEventListener('visibilitychange', actualizarSiVisible)
+    }
   }, [])
 
   async function retirar(event: FormEvent<HTMLFormElement>) {
@@ -457,6 +473,7 @@ export function VistaSesiones() {
     try {
       const [activas, historial] = await consultarDatosSesiones()
       actualizarSesiones(activas, historial)
+      setError(null)
     } catch (problema) {
       setError(
         problema instanceof Error
@@ -508,8 +525,15 @@ export function VistaSesiones() {
   }, [])
 
   useEffect(() => {
-    const temporizador = window.setInterval(() => void cargarSesiones(), 30_000)
-    return () => window.clearInterval(temporizador)
+    const actualizarSiVisible = () => {
+      if (document.visibilityState === 'visible') void cargarSesiones()
+    }
+    const temporizador = window.setInterval(actualizarSiVisible, 30_000)
+    document.addEventListener('visibilitychange', actualizarSiVisible)
+    return () => {
+      window.clearInterval(temporizador)
+      document.removeEventListener('visibilitychange', actualizarSiVisible)
+    }
   }, [cargarSesiones])
 
   useEffect(() => {
@@ -651,9 +675,17 @@ export function VistaSesiones() {
     event.preventDefault()
     const datos = new FormData(event.currentTarget)
     const enlaceMeet = String(datos.get('enlaceMeet') ?? '').trim()
+    const destinatario = sesionSeleccionada?.nombreAprendiz ?? 'el aprendiz asignado'
     await ejecutarYRecargar(
-      () => guardarEnlaceMeet(idSesion, enlaceMeet),
-      'Enlace de Google Meet guardado y compartido con el aprendiz.',
+      async () => {
+        const guardada = await guardarEnlaceMeet(idSesion, enlaceMeet)
+        if (guardada.id !== idSesion || guardada.enlaceMeet !== enlaceMeet) {
+          throw new Error(
+            'El servidor no confirmó el enlace para esta sesión. Verifica el aprendiz y vuelve a intentarlo.',
+          )
+        }
+      },
+      `Enlace de Google Meet confirmado para la sesión #${idSesion} con ${destinatario}.`,
     )
   }
 
@@ -867,9 +899,12 @@ export function VistaSesiones() {
                 {sesionesActivas.map((activa) => (
                   <option key={activa.sesionId} value={activa.sesionId}>
                     #{activa.sesionId} · {activa.habilidad} · {activa.estado} ·{' '}
-                  {activa.iniciaEn
-                    ? new Date(activa.iniciaEn).toLocaleString('es-CO')
-                    : 'Horario pendiente'}
+                    {activa.tutorId === perfil?.id
+                      ? `Aprendiz: ${activa.nombreAprendiz ?? 'Sin asignar'}`
+                      : `Tutor: ${activa.nombreTutor}`} ·{' '}
+                    {activa.iniciaEn
+                      ? new Date(activa.iniciaEn).toLocaleString('es-CO')
+                      : 'Horario pendiente'}
                   </option>
                 ))}
               </select>

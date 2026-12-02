@@ -20,9 +20,23 @@ export class ApiError extends Error {
 }
 
 export async function apiRequest<T>(path: string, init: ApiRequestInit = {}): Promise<T> {
+  const response = await requestApi(path, init, 'application/json')
+  return response.json() as Promise<T>
+}
+
+export async function apiRequestBlob(path: string): Promise<Blob> {
+  const response = await requestApi(path, {}, 'application/pdf, application/json')
+  return response.blob()
+}
+
+async function requestApi(
+  path: string,
+  init: ApiRequestInit,
+  accept: string,
+): Promise<Response> {
   const { authenticated = true, ...requestInit } = init
   const headers = new Headers(requestInit.headers)
-  headers.set('Accept', 'application/json')
+  headers.set('Accept', accept)
   if (
     requestInit.body
     && !(requestInit.body instanceof FormData)
@@ -44,7 +58,7 @@ export async function apiRequest<T>(path: string, init: ApiRequestInit = {}): Pr
     throw new ApiError(response.status, await readErrorMessage(response))
   }
 
-  return response.json() as Promise<T>
+  return response
 }
 
 async function readErrorMessage(response: Response): Promise<string> {

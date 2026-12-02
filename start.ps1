@@ -115,7 +115,7 @@ foreach ($origin in @("http://localhost:$frontendPort", "http://127.0.0.1:$front
 
 [System.Environment]::SetEnvironmentVariable('CORS_ORIGINS', ($origins -join ','), 'Process')
 
-$backendCommand = ".\mvnw.cmd '-Dspring-boot.run.arguments=--server.port=$backendPort' spring-boot:run"
+$backendCommand = "`$env:SERVER_PORT='$backendPort'; .\mvnw.cmd spring-boot:run"
 Start-Process -FilePath 'powershell.exe' `
     -WorkingDirectory $backendPath `
     -ArgumentList @('-NoExit', '-Command', $backendCommand) | Out-Null

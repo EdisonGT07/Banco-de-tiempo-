@@ -1,5 +1,6 @@
 package com.bancotiempo.pasaportesaberes.infrastructure.adapter.in.rest;
 
+import com.bancotiempo.pasaportesaberes.application.ErrorAplicacionException;
 import com.bancotiempo.pasaportesaberes.application.port.in.AdministracionUseCases;
 import com.bancotiempo.pasaportesaberes.application.port.in.AgoraUseCases;
 import com.bancotiempo.pasaportesaberes.application.port.in.CatalogoUseCases;
@@ -473,6 +474,25 @@ class ControladoresRestTest {
         verify(pasaporte).verificarCredencial("COD-80");
         verify(pasaporte).calcularRangos(ACTOR_ID);
         verify(pasaporte).emitirCertificadoPdf(80L);
+    }
+
+    @Test
+    void certificadoDevuelveConflictoJsonSiLaFirmaNoEsValidaAunqueSeSolicitePdf()
+            throws Exception {
+        when(pasaporte.emitirCertificadoPdf(80L)).thenThrow(
+                new ErrorAplicacionException(
+                        ErrorAplicacionException.Codigo.CONFLICTO,
+                        "La firma de la credencial no es válida"
+                )
+        );
+
+        mockMvc.perform(get("/api/v1/pasaportes/credenciales/80/certificado.pdf")
+                        .with(jwtConId(ACTOR_ID))
+                        .accept(MediaType.APPLICATION_PDF, MediaType.APPLICATION_JSON))
+                .andExpect(status().isConflict())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.mensaje")
+                        .value("La firma de la credencial no es válida"));
     }
 
     @Test

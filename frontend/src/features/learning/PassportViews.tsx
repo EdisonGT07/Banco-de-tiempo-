@@ -33,15 +33,31 @@ export function VistaPasaporte() {
   useEffect(() => {
     if (!personaId) return
     let vigente = true
-    void obtenerPasaporte(personaId)
-      .then((resultado) => { if (vigente) setPasaporte(resultado) })
-      .catch((problema: unknown) => {
+    const cargarPasaporte = async () => {
+      try {
+        const resultado = await obtenerPasaporte(personaId)
+        if (!vigente) return
+        setPasaporte(resultado)
+        setError(null)
+      } catch (problema: unknown) {
         if (vigente) setError(
           problema instanceof Error ? problema.message : 'No se pudo cargar el pasaporte.',
         )
-      })
-      .finally(() => { if (vigente) setCargando(false) })
-    return () => { vigente = false }
+      } finally {
+        if (vigente) setCargando(false)
+      }
+    }
+    const actualizarSiVisible = () => {
+      if (document.visibilityState === 'visible') void cargarPasaporte()
+    }
+    void cargarPasaporte()
+    const temporizador = window.setInterval(actualizarSiVisible, 30_000)
+    document.addEventListener('visibilitychange', actualizarSiVisible)
+    return () => {
+      vigente = false
+      window.clearInterval(temporizador)
+      document.removeEventListener('visibilitychange', actualizarSiVisible)
+    }
   }, [personaId])
 
   async function recalcular() {

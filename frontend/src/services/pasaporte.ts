@@ -1,5 +1,4 @@
-import { apiRequest, ApiError } from './api'
-import { getAccessToken } from './session'
+import { apiRequest, apiRequestBlob } from './api'
 
 export interface Aval {
   id: number
@@ -51,18 +50,16 @@ export function recalcularRangos(): Promise<Rangos> {
 }
 
 export async function descargarCertificado(credencialId: number): Promise<void> {
-  const token = getAccessToken()
-  const response = await fetch(`/api/v1/pasaportes/credenciales/${credencialId}/certificado.pdf`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-  })
-  if (!response.ok) {
-    throw new ApiError(response.status, 'No se pudo generar el certificado.')
-  }
-  const blob = await response.blob()
+  const blob = await apiRequestBlob(`/pasaportes/credenciales/${credencialId}/certificado.pdf`)
   const url = URL.createObjectURL(blob)
   const enlace = document.createElement('a')
   enlace.href = url
   enlace.download = `certificado-${credencialId}.pdf`
-  enlace.click()
-  URL.revokeObjectURL(url)
+  try {
+    document.body.append(enlace)
+    enlace.click()
+  } finally {
+    enlace.remove()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
 }
