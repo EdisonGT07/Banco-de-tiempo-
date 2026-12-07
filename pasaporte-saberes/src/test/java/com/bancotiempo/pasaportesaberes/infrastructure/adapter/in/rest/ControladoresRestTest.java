@@ -223,6 +223,7 @@ class ControladoresRestTest {
         when(agora.buscarOfertasEnAgora(any())).thenReturn(List.of(
                 new AgoraUseCases.TarjetaOferta(
                         50L,
+                        3L,
                         17L,
                         "Tutora",
                         "Guitarra",
@@ -232,7 +233,9 @@ class ControladoresRestTest {
                         null,
                         new BigDecimal("4.80"),
                         "Avanzado",
-                        null
+                        null,
+                        com.bancotiempo.pasaportesaberes.domain.model.AvatarPerfil.MUJER,
+                        "https://storage.example/foto?token=firmado"
                 )
         ));
         when(agora.sugerirEmparejamientos(ACTOR_ID)).thenReturn(List.of(
@@ -247,7 +250,11 @@ class ControladoresRestTest {
                         .param("pagina", "1")
                         .param("tamanoPagina", "10"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].habilidad").value("Guitarra"));
+                        .andExpect(jsonPath("$[0].habilidad").value("Guitarra"))
+                        .andExpect(jsonPath("$[0].habilidadId").value(3))
+                        .andExpect(jsonPath("$[0].avatarPerfil").value("MUJER"))
+                        .andExpect(jsonPath("$[0].fotoPerfilUrl")
+                                .value("https://storage.example/foto?token=firmado"));
 
         mockMvc.perform(get("/api/v1/agora/sugerencias")
                         .with(jwtConId(ACTOR_ID)))

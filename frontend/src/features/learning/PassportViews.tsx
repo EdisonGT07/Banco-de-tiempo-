@@ -28,6 +28,7 @@ export function VistaPasaporte() {
   const [rangos, setRangos] = useState<Rangos | null>(null)
   const [cargando, setCargando] = useState(true)
   const [procesando, setProcesando] = useState(false)
+  const [descargandoCredencialId, setDescargandoCredencialId] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -71,6 +72,20 @@ export function VistaPasaporte() {
       )
     } finally {
       setProcesando(false)
+    }
+  }
+
+  async function descargar(credencialId: number) {
+    setDescargandoCredencialId(credencialId)
+    setError(null)
+    try {
+      await descargarCertificado(credencialId)
+    } catch (problema: unknown) {
+      setError(
+        problema instanceof Error ? problema.message : 'No se pudo descargar el certificado.',
+      )
+    } finally {
+      setDescargandoCredencialId(null)
     }
   }
 
@@ -141,12 +156,13 @@ export function VistaPasaporte() {
                     <button
                       className="accion-texto"
                       type="button"
-                      onClick={() => void descargarCertificado(credencial.id).catch((problema: unknown) =>
-                        setError(
-                          problema instanceof Error ? problema.message : 'No se pudo descargar.',
-                        ))}
+                      disabled={descargandoCredencialId !== null}
+                      onClick={() => void descargar(credencial.id)}
                     >
-                      Descargar certificado <Download size={14} aria-hidden="true" />
+                      {descargandoCredencialId === credencial.id
+                        ? 'Preparando certificado…'
+                        : 'Descargar certificado'}
+                      <Download size={14} aria-hidden="true" />
                     </button>
                   </div>
                 </article>

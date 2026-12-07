@@ -1,8 +1,10 @@
 package com.bancotiempo.pasaportesaberes.infrastructure.adapter.out.persistence;
 
 import com.bancotiempo.pasaportesaberes.application.port.in.AgoraUseCases;
+import com.bancotiempo.pasaportesaberes.application.port.out.AlmacenFotosPerfil;
 import com.bancotiempo.pasaportesaberes.application.port.out.ConsultasAgora;
 import com.bancotiempo.pasaportesaberes.application.port.out.Reloj;
+import com.bancotiempo.pasaportesaberes.domain.model.AvatarPerfil;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
 import org.springframework.beans.factory.annotation.Value;
@@ -11,7 +13,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 @Repository
@@ -45,12 +49,14 @@ public class ConsultasAgoraJpa implements ConsultasAgora {
 
     private final EntityManager entityManager;
     private final Reloj reloj;
+    private final AlmacenFotosPerfil almacenFotosPerfil;
     private final BigDecimal ratingMinimo;
     private final int aprendicesMinimos;
 
     public ConsultasAgoraJpa(
             EntityManager entityManager,
             Reloj reloj,
+            AlmacenFotosPerfil almacenFotosPerfil,
             @Value("${pasaporte-saberes.pasaporte.rating-minimo-validacion}")
             BigDecimal ratingMinimo,
             @Value("${pasaporte-saberes.pasaporte.aprendices-minimos-validacion}")
@@ -58,6 +64,7 @@ public class ConsultasAgoraJpa implements ConsultasAgora {
     ) {
         this.entityManager = entityManager;
         this.reloj = reloj;
+        this.almacenFotosPerfil = Objects.requireNonNull(almacenFotosPerfil);
         this.ratingMinimo = ratingMinimo;
         this.aprendicesMinimos = aprendicesMinimos;
     }
@@ -73,6 +80,7 @@ public class ConsultasAgoraJpa implements ConsultasAgora {
                        c.rating_promedio, r.nombre,
                 """);
         sql.append(NIVEL_CREDENCIAL_SQL).append("""
+                , u.avatar_perfil, u.foto_perfil_ruta, o.habilidad_id
                  FROM oferta o
                  JOIN persona p ON p.usuario_id = o.tutor_id
                  JOIN usuario u ON u.id = p.usuario_id
@@ -135,10 +143,17 @@ public class ConsultasAgoraJpa implements ConsultasAgora {
                 .setMaxResults(filtros.tamanoPagina())
                 .getResultList();
         List<AgoraUseCases.TarjetaOferta> ofertas = new ArrayList<>(filas.size());
+        Map<String, String> urlsFirmadas = new HashMap<>();
         for (Object fila : filas) {
             Object[] columnas = (Object[]) fila;
+            String rutaFoto = (String) columnas[12];
+            String fotoPerfilUrl = rutaFoto == null
+                    ? null
+                    : urlsFirmadas.computeIfAbsent(
+                            rutaFoto, almacenFotosPerfil::crearUrlFirmada);
             ofertas.add(new AgoraUseCases.TarjetaOferta(
                     numeroLong(columnas[0]),
+                    numeroLong(columnas[13]),
                     numeroLong(columnas[1]),
                     (String) columnas[2],
                     (String) columnas[3],
@@ -149,7 +164,11 @@ public class ConsultasAgoraJpa implements ConsultasAgora {
                     (String) columnas[7],
                     (BigDecimal) columnas[8],
                     (String) columnas[9],
-                    (String) columnas[10]
+                    (String) columnas[10],
+                    columnas[11] == null
+                            ? null
+                            : AvatarPerfil.valueOf((String) columnas[11]),
+                    fotoPerfilUrl
             ));
         }
         return List.copyOf(ofertas);
@@ -160,23 +179,22 @@ public class ConsultasAgoraJpa implements ConsultasAgora {
         Objects.requireNonNull(personaId, "La persona es obligatoria");
         List<?> filas = entityManager.createNativeQuery("""
                         SELECT DISTINCT :personaId, candidata.id, candidata.tutor_id,
-                               candidata.habilidad_id, TRUE
+                               candidata.habilidad_id,
+                               EXISTS (
+                                 SELECT 1
+                                 FROM oferta propia
+                                 JOIN querer_aprender interes_tutor
+                                   ON interes_tutor.persona_id = candidata.tutor_id
+                                  AND interes_tutor.habilidad_id = propia.habilidad_id
+                                 WHERE propia.tutor_id = :personaId
+                                   AND propia.activa
+                               )
                         FROM oferta candidata
                         JOIN querer_aprender interes_persona
                           ON interes_persona.persona_id = :personaId
                          AND interes_persona.habilidad_id = candidata.habilidad_id
                         WHERE candidata.activa
                           AND candidata.tutor_id <> :personaId
-                          AND EXISTS (
-                            SELECT 1
-                            FROM oferta propia
-                            JOIN querer_aprender interes_tutor
-                              ON interes_tutor.persona_id = candidata.tutor_id
-                             AND interes_tutor.habilidad_id = propia.habilidad_id
-                            WHERE propia.tutor_id = :personaId
-                              AND propia.activa
-                              AND interes_tutor.habilidad_id = propia.habilidad_id
-                          )
                         ORDER BY candidata.id
                         """)
                 .setParameter("personaId", personaId)

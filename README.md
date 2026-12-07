@@ -42,6 +42,8 @@ En PowerShell, para configurarlas de forma permanente:
 
 > ⚠️ Estos tres secretos deben ser **iguales en todas las máquinas del equipo**.
 > Compartirlos solo por canales privados; nunca subirlos a un repositorio público.
+> `FIRMA_CLAVE` debe mantenerse estable después de emitir credenciales: cambiarla hace
+> que las firmas anteriores no puedan verificarse y bloquea la emisión de sus certificados.
 
 #### Valores del equipo
 
@@ -150,6 +152,14 @@ El proxy del frontend (`VITE_API_PROXY_TARGET` en `frontend/.env`) debe apuntar 
 mismo puerto donde escucha Spring Boot. Si el backend se inicia en `8081`, cambia el
 destino del proxy a `http://localhost:8081` y reinicia Vite; si ambos usan `8080`, no
 se requiere ajuste.
+
+## Plugin ECC para Claude Code
+
+El proyecto habilita el plugin oficial **Everything Claude Code (ECC)** desde el
+marketplace `affaan-m/ECC` mediante `.claude/settings.json`. Claude Code instalará
+el plugin al abrir el proyecto; sus skills, agentes, comandos y hooks estarán
+disponibles durante el desarrollo. Para comprobar que quedó activo, ejecuta
+`/plugin list` en Claude Code y verifica que aparezca `ecc@ecc`.
 
 ---
 

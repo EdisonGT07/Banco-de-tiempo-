@@ -1,10 +1,12 @@
 import { apiRequest } from './api'
 import type { Sesion } from './sesiones'
+import type { AvatarPerfil } from './cuentas'
 
 export type Modalidad = 'PRESENCIAL' | 'VIRTUAL'
 
 export interface Oferta {
   ofertaId: number
+  habilidadId: number
   tutorId: number
   nombreTutor: string
   habilidad: string
@@ -15,6 +17,8 @@ export interface Oferta {
   calificacion: number | null
   rango: string | null
   nivelCredencial: string | null
+  avatarPerfil: AvatarPerfil | null
+  fotoPerfilUrl: string | null
 }
 
 export interface SugerenciaAprendizaje {

@@ -14,7 +14,10 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../../auth/useAuth'
 import { AvatarUsuario } from '../../components/AvatarUsuario'
+import { ImagenSaber } from '../../components/ImagenSaber'
 import { ApiError } from '../../services/api'
+import { consultarBilletera } from '../../services/horas'
+import type { Billetera } from '../../services/horas'
 import {
   buscarOfertas,
   listarHabilidades,
@@ -51,15 +54,6 @@ function mostrarError(error: unknown): string {
     : 'No se pudo completar la solicitud. Intenta de nuevo.'
 }
 
-function iniciales(nombre: string): string {
-  return nombre
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((parte) => parte[0].toLocaleUpperCase('es'))
-    .join('')
-}
-
 function formatoHoras(horas: number): string {
   return `${new Intl.NumberFormat('es-CO', { maximumFractionDigits: 2 }).format(horas)} h`
 }
@@ -78,11 +72,44 @@ export function LearningDashboard() {
   const [sugerencias, setSugerencias] = useState<SugerenciaAprendizaje[]>([])
   const [ofertasSugeridas, setOfertasSugeridas] = useState<Map<number, Oferta>>(new Map())
   const [cargandoSugerencias, setCargandoSugerencias] = useState(true)
+  const [errorSugerencias, setErrorSugerencias] = useState<string | null>(null)
+  const [revisionSugerencias, setRevisionSugerencias] = useState(0)
   const [categorias, setCategorias] = useState<Map<string, string>>(new Map())
-  const [habilidadesSolicitadas, setHabilidadesSolicitadas] = useState<Set<number>>(new Set())
-  const [solicitandoHabilidad, setSolicitandoHabilidad] = useState<number | null>(null)
+  const [interesesRegistrados, setInteresesRegistrados] = useState<Set<number>>(new Set())
+  const [interesesRegistrando, setInteresesRegistrando] = useState<Set<number>>(new Set())
   const [tutoriasSolicitadas, setTutoriasSolicitadas] = useState<Set<number>>(new Set())
   const [solicitandoTutoria, setSolicitandoTutoria] = useState<number | null>(null)
+  const [billetera, setBilletera] = useState<Billetera | null>(null)
+  const [cargandoBilletera, setCargandoBilletera] = useState(true)
+  const [errorBilletera, setErrorBilletera] = useState<string | null>(null)
+
+  useEffect(() => {
+    let vigente = true
+
+    if (perfil?.tipoCuenta !== 'PERSONA') {
+      return () => {
+        vigente = false
+      }
+    }
+
+    void consultarBilletera()
+      .then((resultado) => {
+        if (vigente) {
+          setBilletera(resultado)
+          setErrorBilletera(null)
+        }
+      })
+      .catch((error: unknown) => {
+        if (vigente) setErrorBilletera(mostrarError(error))
+      })
+      .finally(() => {
+        if (vigente) setCargandoBilletera(false)
+      })
+
+    return () => {
+      vigente = false
+    }
+  }, [perfil?.id, perfil?.tipoCuenta])
 
   /* Mapa habilidad → categoría (para iconos) */
   useEffect(() => {
@@ -163,9 +190,11 @@ export function LearningDashboard() {
         setSugerencias(resultados)
         setOfertasSugeridas(mapaOfertas)
       })
-      .catch(() => {
-        /* sugerencias son enriquecimiento; su fallo no bloquea la pantalla */
-        if (vigente) setSugerencias([])
+      .catch((error: unknown) => {
+        if (!vigente) return
+        setSugerencias([])
+        setOfertasSugeridas(new Map())
+        setErrorSugerencias(mostrarError(error))
       })
       .finally(() => {
         if (vigente) setCargandoSugerencias(false)
@@ -174,7 +203,13 @@ export function LearningDashboard() {
     return () => {
       vigente = false
     }
-  }, [perfil?.id, perfil?.tipoCuenta])
+  }, [perfil?.id, perfil?.tipoCuenta, revisionSugerencias])
+
+  function recargarSugerencias() {
+    setCargandoSugerencias(true)
+    setErrorSugerencias(null)
+    setRevisionSugerencias((revision) => revision + 1)
+  }
 
   function enviarBusqueda(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -204,21 +239,28 @@ export function LearningDashboard() {
     }
   }
 
-  async function solicitarAprender(sugerencia: SugerenciaAprendizaje) {
-    setSolicitandoHabilidad(sugerencia.habilidadId)
+  async function registrarInteres(habilidadId: number) {
+    setInteresesRegistrando((anteriores) => new Set(anteriores).add(habilidadId))
     try {
-      await registrarInteresAprendizaje(sugerencia.habilidadId)
-      setHabilidadesSolicitadas((anteriores) =>
-        new Set(anteriores).add(sugerencia.habilidadId))
+      await registrarInteresAprendizaje(habilidadId)
       toast('exito', 'Agregamos esta habilidad a tus intereses.')
     } catch (error) {
-      const mensaje = error instanceof ApiError && error.status === 409
-        ? error.message
-        : mostrarError(error)
-      toast('error', mensaje)
+      if (error instanceof ApiError && error.status === 409) {
+        toast('exito', 'Esta habilidad ya estaba entre tus intereses.')
+      } else {
+        toast('error', mostrarError(error))
+        return
+      }
     } finally {
-      setSolicitandoHabilidad(null)
+      setInteresesRegistrando((anteriores) => {
+        const siguientes = new Set(anteriores)
+        siguientes.delete(habilidadId)
+        return siguientes
+      })
     }
+
+    setInteresesRegistrados((anteriores) => new Set(anteriores).add(habilidadId))
+    recargarSugerencias()
   }
 
   async function solicitarTutoria(oferta: Oferta) {
@@ -249,10 +291,20 @@ export function LearningDashboard() {
 
   return (
     <div className="app-shell">
+      <a className="skip-link" href="#contenido-principal">Saltar al contenido</a>
       {/* Sidebar */}
       <aside className="sidebar">
         <a className="marca sidebar-marca" href="#inicio">
-          <span className="marca-sello" aria-hidden="true">PS</span>
+          <img
+            className="marca-logo"
+            src="/logo-pasaporte-48.jpg"
+            srcSet="/logo-pasaporte-48.jpg 48w, /logo-pasaporte-96.jpg 96w"
+            sizes="40px"
+            width={48}
+            height={48}
+            alt=""
+            aria-hidden="true"
+          />
           <span>Pasaporte<span className="marca-suave"> de Saberes</span></span>
         </a>
         <p className="sidebar-seccion-etiqueta">Tu aprendizaje</p>
@@ -376,7 +428,7 @@ export function LearningDashboard() {
           </div>
         </header>
 
-        <main className="main-app" id="inicio">
+        <main className="main-app" id="contenido-principal" tabIndex={-1}>
           {vistaActiva === 'perfil' && (
             <VistaPerfil onVolver={() => setVistaActiva('inicio')} />
           )}
@@ -393,33 +445,89 @@ export function LearningDashboard() {
                   <div className="bienvenida-copia">
                     <p className="eyebrow">
                       <span className="eyebrow-punto" aria-hidden="true" />
-                      Tu siguiente paso empieza aquí
+                      Banco de tiempo · tu comunidad
                     </p>
                     <h1 className="bienvenida-h1" id="bienvenida-titulo">
                       Hola, {perfil.nombre.split(' ')[0]}.
                     </h1>
                     <p className="bienvenida-subtitulo">
-                      ¿Qué te gustaría aprender o compartir hoy?
+                      Cada hora que compartes abre espacio para aprender algo nuevo.
                     </p>
-                    <form
-                      className="busqueda-bienvenida"
-                      role="search"
-                      onSubmit={enviarBusqueda}
-                    >
-                      <label className="visually-hidden" htmlFor="buscar-ofertas">Buscar saberes</label>
-                      <input
-                        id="buscar-ofertas"
-                        name="busqueda"
-                        type="search"
-                        placeholder="Busca una habilidad, por ejemplo: guitarra"
-                        defaultValue={busqueda}
-                      />
-                      <button className="btn btn-primario" type="submit">Buscar</button>
-                    </form>
+                    <search>
+                      <form className="busqueda-bienvenida" onSubmit={enviarBusqueda}>
+                        <label className="visually-hidden" htmlFor="buscar-ofertas">Buscar saberes</label>
+                        <input
+                          id="buscar-ofertas"
+                          name="busqueda"
+                          type="search"
+                          placeholder="Busca una habilidad, por ejemplo: guitarra"
+                          defaultValue={busqueda}
+                        />
+                        <button className="btn btn-primario" type="submit">Buscar</button>
+                      </form>
+                    </search>
+                    {perfil.tipoCuenta === 'PERSONA' && (
+                      <div className="bienvenida-acciones">
+                        <button
+                          className="btn btn-secundario"
+                          type="button"
+                          onClick={() => setVistaActiva('publicar')}
+                        >
+                          <Plus size={16} aria-hidden="true" />
+                          Ofrecer un saber
+                        </button>
+                        <button
+                          className="btn btn-fantasma bienvenida-accion-explorar"
+                          type="button"
+                          onClick={() => setVistaActiva('explorar')}
+                        >
+                          Explorar ofertas <ArrowRight size={15} aria-hidden="true" />
+                        </button>
+                      </div>
+                    )}
                   </div>
-                  <div className="bienvenida-arte" aria-hidden="true">
-                    <Sparkles />
-                  </div>
+                  {perfil.tipoCuenta === 'PERSONA' ? (
+                    <section className="bienvenida-saldo" aria-labelledby="saldo-inicio-titulo">
+                      <p className="bienvenida-saldo-etiqueta">Tu cuenta de tiempo</p>
+                      <h2 id="saldo-inicio-titulo">Horas disponibles</h2>
+                      {cargandoBilletera ? (
+                        <p className="bienvenida-saldo-cargando" role="status">Consultando balance…</p>
+                      ) : errorBilletera ? (
+                        <p className="bienvenida-saldo-error" role="alert">
+                          No se pudo consultar el balance: {errorBilletera}
+                        </p>
+                      ) : billetera ? (
+                        <>
+                          <strong className="bienvenida-saldo-valor">
+                            {formatoHoras(billetera.saldoDisponible)}
+                          </strong>
+                          <p className="bienvenida-saldo-reserva">
+                            <span>En reserva</span>
+                            <strong>{formatoHoras(billetera.saldoReservado)}</strong>
+                          </p>
+                        </>
+                      ) : null}
+                      <button
+                        className="bienvenida-saldo-enlace"
+                        type="button"
+                        onClick={() => setVistaActiva('billetera')}
+                      >
+                        Ver mi billetera <ArrowRight size={15} aria-hidden="true" />
+                      </button>
+                    </section>
+                  ) : (
+                    <section className="bienvenida-saldo bienvenida-admin" aria-labelledby="admin-inicio-titulo">
+                      <p className="bienvenida-saldo-etiqueta">Espacio de gestión</p>
+                      <h2 id="admin-inicio-titulo">Cuida la comunidad y sus saberes.</h2>
+                      <button
+                        className="bienvenida-saldo-enlace"
+                        type="button"
+                        onClick={() => setVistaActiva('administracion')}
+                      >
+                        Ir a administración <ArrowRight size={15} aria-hidden="true" />
+                      </button>
+                    </section>
+                  )}
                 </section>
               )}
 
@@ -428,10 +536,10 @@ export function LearningDashboard() {
                 <section className="seccion-app" id="recomendado" aria-labelledby="recomendado-titulo">
                   <div className="seccion-app-cabecera">
                     <div>
-                      <p className="eyebrow">Conexiones que pueden inspirarte</p>
-                      <h2 id="recomendado-titulo">Un buen lugar para empezar</h2>
+                      <p className="eyebrow">Ofertas relacionadas con tus intereses</p>
+                      <h2 id="recomendado-titulo">Coincidencias para aprender</h2>
                     </div>
-                    <span className="seccion-marcador">Para ti</span>
+                    <span className="seccion-marcador">Tus intereses</span>
                   </div>
 
                   {cargandoSugerencias ? (
@@ -440,11 +548,24 @@ export function LearningDashboard() {
                       <OfertaSkeleton />
                       <OfertaSkeleton />
                     </div>
+                  ) : errorSugerencias ? (
+                    <div className="sugerencias-error">
+                      <Alerta tipo="error">
+                        No se pudieron cargar las coincidencias: {errorSugerencias}
+                      </Alerta>
+                      <button
+                        className="btn btn-secundario"
+                        type="button"
+                        onClick={recargarSugerencias}
+                      >
+                        Reintentar
+                      </button>
+                    </div>
                   ) : sugerenciasVisibles.length > 0 ? (
                     <div className="recomendaciones-grid">
                       {sugerenciasVisibles.map(({ sugerencia, oferta }) => {
-                        const yaSolicitada = habilidadesSolicitadas.has(sugerencia.habilidadId)
-                        const enviandoEsta = solicitandoHabilidad === sugerencia.habilidadId
+                        const yaSolicitada = tutoriasSolicitadas.has(sugerencia.ofertaId)
+                        const enviandoEsta = solicitandoTutoria === sugerencia.ofertaId
                         const categoria = categorias.get(oferta.habilidad) ?? ''
                         return (
                           <article className="recomendacion-card" key={sugerencia.ofertaId}>
@@ -456,7 +577,7 @@ export function LearningDashboard() {
                                 {sugerencia.cruceMutuo ? 'Interés mutuo' : 'Sugerencia'}
                               </span>
                             </div>
-                            <p className="kicker">Podría interesarte</p>
+                            <p className="kicker">Oferta para aprender</p>
                             <h3>{oferta.habilidad}</h3>
                             <p className="recomendacion-tutor">Con {oferta.nombreTutor}</p>
                             <p className="recomendacion-descripcion">{oferta.descripcion}</p>
@@ -464,13 +585,13 @@ export function LearningDashboard() {
                               className="accion-texto recomendacion-accion"
                               type="button"
                               disabled={yaSolicitada || enviandoEsta}
-                              onClick={() => void solicitarAprender(sugerencia)}
+                              onClick={() => void solicitarTutoria(oferta)}
                             >
                               {yaSolicitada
-                                ? 'En tus intereses'
+                                ? 'Solicitud enviada'
                                 : enviandoEsta
-                                  ? 'Enviando…'
-                                  : 'Quiero aprender esto'}
+                                  ? 'Enviando solicitud…'
+                                  : 'Solicitar tutoría'}
                               {!yaSolicitada && !enviandoEsta && <ArrowRight size={14} aria-hidden="true" />}
                             </button>
                           </article>
@@ -480,8 +601,8 @@ export function LearningDashboard() {
                   ) : (
                     <EstadoVacio
                       numero="§"
-                      titulo="Las buenas conexiones toman tiempo"
-                      descripcion="Cuando haya una coincidencia para tu perfil, la verás aquí. Mientras tanto, explora los saberes disponibles."
+                      titulo="Todavía no hay coincidencias"
+                      descripcion="Marca «Me interesa aprender» en una oferta de la comunidad. Cuando encontremos una coincidencia, podrás solicitar la tutoría desde aquí."
                       accion={
                         <button className="accion-texto" type="button" onClick={() => setVistaActiva('explorar')}>
                           Explorar ofertas <ArrowRight size={14} aria-hidden="true" />
@@ -496,8 +617,8 @@ export function LearningDashboard() {
                 <section className="seccion-app" id="explorar" aria-labelledby="explorar-titulo">
                   <div className="seccion-app-cabecera">
                     <div>
-                      <p className="eyebrow">Saberes compartidos por la comunidad</p>
-                      <h2 id="explorar-titulo">Explora nuevas habilidades</h2>
+                      <p className="eyebrow">Personas que ofrecen su tiempo y conocimiento</p>
+                      <h2 id="explorar-titulo">Ofertas de la comunidad</h2>
                     </div>
                     <span className="seccion-marcador">{ofertas.length} en pantalla</span>
                   </div>
@@ -523,9 +644,15 @@ export function LearningDashboard() {
                             permiteSolicitud={
                               perfil.tipoCuenta === 'PERSONA' && oferta.tutorId !== perfil.id
                             }
+                            permiteRegistrarInteres={
+                              perfil.tipoCuenta === 'PERSONA' && oferta.tutorId !== perfil.id
+                            }
                             solicitudEnviada={tutoriasSolicitadas.has(oferta.ofertaId)}
                             solicitando={solicitandoTutoria === oferta.ofertaId}
+                            interesRegistrado={interesesRegistrados.has(oferta.habilidadId)}
+                            registrandoInteres={interesesRegistrando.has(oferta.habilidadId)}
                             onSolicitar={() => void solicitarTutoria(oferta)}
+                            onRegistrarInteres={() => void registrarInteres(oferta.habilidadId)}
                             key={oferta.ofertaId}
                           />
                         ))}
@@ -583,13 +710,15 @@ function NavBoton({
   activo: boolean
   onClick: () => void
   icono: React.ReactNode
-  children: React.ReactNode
+  children: string
 }) {
   return (
     <button
       className={`sidebar-nav-enlace${activo ? ' activo' : ''}`}
       type="button"
+      aria-label={children}
       aria-current={activo ? 'page' : undefined}
+      title={children}
       onClick={onClick}
     >
       {icono}
@@ -602,63 +731,91 @@ function TarjetaOferta({
   oferta,
   categoria,
   permiteSolicitud,
+  permiteRegistrarInteres,
   solicitudEnviada,
   solicitando,
+  interesRegistrado,
+  registrandoInteres,
   onSolicitar,
+  onRegistrarInteres,
 }: {
   oferta: Oferta
   categoria: string
   permiteSolicitud: boolean
+  permiteRegistrarInteres: boolean
   solicitudEnviada: boolean
   solicitando: boolean
+  interesRegistrado: boolean
+  registrandoInteres: boolean
   onSolicitar: () => void
+  onRegistrarInteres: () => void
 }) {
   return (
     <article className="oferta-card">
-      <div className="oferta-card-top">
-        <span className="oferta-icono" aria-hidden="true">
-          <IconoCategoria categoria={categoria} />
-        </span>
-        <span className="chip chip-neutro">{formatoHoras(oferta.duracionHoras)}</span>
+      <div className="oferta-card-identidad">
+        <ImagenSaber categoria={categoria} />
+        <div>
+          <p className="kicker">Saber ofrecido</p>
+          <h3>{oferta.habilidad}</h3>
+        </div>
       </div>
-      <p className="kicker">Saber de la comunidad</p>
-      <h3>{oferta.habilidad}</h3>
       <p className="oferta-descripcion">{oferta.descripcion}</p>
-      <div className="oferta-tutor">
-        <span className="avatar avatar-sm" aria-hidden="true">{iniciales(oferta.nombreTutor)}</span>
-        <span>Comparte <strong>{oferta.nombreTutor}</strong></span>
-      </div>
-      <div className="oferta-meta">
-        <span className="chip chip-neutro">
-          {oferta.modalidad === 'PRESENCIAL' ? 'Presencial' : 'Virtual'}
-        </span>
-        {oferta.barrio && <span className="chip chip-neutro">{oferta.barrio}</span>}
-        {typeof oferta.calificacion === 'number' && (
-          <span className="chip chip-oro" aria-label={`Calificación ${oferta.calificacion} de 5`}>
-            {oferta.calificacion.toFixed(1)} / 5
+      <div className="oferta-card-persona">
+        <div className="oferta-tutor">
+          <AvatarUsuario
+            nombre={oferta.nombreTutor}
+            avatarPerfil={oferta.avatarPerfil}
+            fotoPerfilUrl={oferta.fotoPerfilUrl}
+            className="avatar-sm"
+          />
+          <span>Comparte <strong>{oferta.nombreTutor}</strong></span>
+        </div>
+        <div className="oferta-meta">
+          <span className="chip chip-neutro">
+            {oferta.modalidad === 'PRESENCIAL' ? 'Presencial' : 'Virtual'}
           </span>
-        )}
-      </div>
-      {(oferta.rango || oferta.nivelCredencial) && (
-        <div className="oferta-credencial">
+          {oferta.barrio && <span className="chip chip-neutro">{oferta.barrio}</span>}
+          {typeof oferta.calificacion === 'number' && (
+            <span className="chip chip-oro" aria-label={`Calificación ${oferta.calificacion} de 5`}>
+              {oferta.calificacion.toFixed(1)} / 5
+            </span>
+          )}
           {oferta.rango && <span className="chip chip-primario">{oferta.rango}</span>}
           {oferta.nivelCredencial && <span className="chip chip-primario">{oferta.nivelCredencial}</span>}
         </div>
-      )}
-      {permiteSolicitud && (
-        <button
-          className="btn btn-primario"
-          type="button"
-          disabled={solicitudEnviada || solicitando}
-          onClick={onSolicitar}
-        >
-          {solicitudEnviada
-            ? 'Solicitud enviada'
-            : solicitando
-              ? 'Enviando solicitud…'
-              : 'Solicitar tutoría'}
-        </button>
-      )}
+      </div>
+      <div className="oferta-card-acciones">
+        <span className="oferta-duracion">{formatoHoras(oferta.duracionHoras)}</span>
+        {permiteRegistrarInteres && (
+          <button
+            className="accion-texto"
+            type="button"
+            disabled={interesRegistrado || registrandoInteres}
+            aria-label={`Me interesa aprender ${oferta.habilidad}`}
+            onClick={onRegistrarInteres}
+          >
+            {interesRegistrado
+              ? 'En tus intereses'
+              : registrandoInteres
+                ? 'Guardando interés…'
+                : 'Me interesa aprender'}
+          </button>
+        )}
+        {permiteSolicitud && (
+          <button
+            className="btn btn-primario"
+            type="button"
+            disabled={solicitudEnviada || solicitando}
+            onClick={onSolicitar}
+          >
+            {solicitudEnviada
+              ? 'Solicitud enviada'
+              : solicitando
+                ? 'Enviando solicitud…'
+                : 'Solicitar tutoría'}
+          </button>
+        )}
+      </div>
     </article>
   )
 }

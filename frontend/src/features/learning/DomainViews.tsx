@@ -415,6 +415,7 @@ export function VistaSesiones() {
   const [sesionesActivas, setSesionesActivas] = useState<SesionResumen[]>([])
   const [solicitudesTutoria, setSolicitudesTutoria] = useState<SesionResumen[]>([])
   const [historialSesiones, setHistorialSesiones] = useState<HistorialSesion[]>([])
+  const [historialCargado, setHistorialCargado] = useState(false)
   const [cargandoSesiones, setCargandoSesiones] = useState(true)
   const [cargandoPrioritarias, setCargandoPrioritarias] = useState(true)
   const [handshakeInfo, setHandshakeInfo] = useState<{ expiraEn: string; codigoCorto: string } | null>(null)
@@ -453,6 +454,7 @@ export function VistaSesiones() {
       sesion.estado !== 'SOLICITADA' && sesion.estado !== 'HORARIO_PROPUESTO')
     setSesionesActivas(sesionesGestionables)
     setHistorialSesiones(historial)
+    setHistorialCargado(true)
     setSesionId((actual) =>
       sesionesGestionables.some((item) => String(item.sesionId) === actual)
         ? actual
@@ -1296,6 +1298,59 @@ export function VistaSesiones() {
           </div>
         </div>
       </div>
+
+      <section className="sesion-historial" aria-labelledby="sesion-historial-titulo">
+        <div className="sesion-historial-cabecera">
+          <div>
+            <p className="eyebrow">Tiempo compartido</p>
+            <h3 id="sesion-historial-titulo">Historial de intercambios</h3>
+          </div>
+          {historialCargado && (
+            <span className="seccion-marcador">
+              {historialSesiones.length} {historialSesiones.length === 1 ? 'registro' : 'registros'}
+            </span>
+          )}
+        </div>
+
+        {cargandoSesiones ? (
+          <p role="status">Cargando tus intercambios…</p>
+        ) : !historialCargado ? (
+          <p role="status">No se pudo cargar el historial. Revisa el mensaje de error.</p>
+        ) : historialSesiones.length === 0 ? (
+          <p role="status">
+            Aún no tienes intercambios registrados. Las sesiones confirmadas aparecerán aquí.
+          </p>
+        ) : (
+          <ul className="sesion-historial-lista">
+            {historialSesiones.map((intercambio) => (
+              <li className="sesion-historial-item" key={intercambio.sesionId}>
+                <div className="sesion-historial-identidad">
+                  <p className="kicker">
+                    {intercambio.rol === 'APRENDIZ' ? 'Aprendiste' : 'Enseñaste'}
+                  </p>
+                  <h4>{intercambio.habilidad}</h4>
+                </div>
+                <p className="sesion-historial-persona">
+                  {intercambio.rol === 'APRENDIZ' ? 'Con' : 'A'}{' '}
+                  <strong>{intercambio.nombreParticipante}</strong>
+                </p>
+                <div className="sesion-historial-meta">
+                  <time dateTime={intercambio.iniciaEn}>
+                    {new Date(intercambio.iniciaEn).toLocaleString('es-CO')}
+                  </time>
+                  <span>
+                    {new Intl.NumberFormat('es-CO', { maximumFractionDigits: 2 })
+                      .format(intercambio.duracionHoras)} h
+                  </span>
+                  {intercambio.parcial && (
+                    <span className="chip chip-neutro">Reconocimiento parcial</span>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       {exito && <Alerta tipo="exito">{exito}</Alerta>}
       {error && <Alerta tipo="error">{error}</Alerta>}

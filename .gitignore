@@ -1,0 +1,36 @@
+# Local agent skills, plugin configuration, MCP, and editor state
+/.agents/
+/.claude/
+/.vscode/
+/.mcp.json
+**/.mcp.json
+**/mcp.json
+
+# Local environment and credentials
+.env
+.env.*
+!.env.example
+!.env.sample
+**/.env
+**/.env.*
+!**/.env.example
+!**/.env.sample
+*.pem
+*.p12
+*.pfx
+*.key
+**/secrets/
+**/credentials/
+
+# Generated files and local caches
+node_modules/
+dist/
+target/
+build/
+coverage/
+*.log
+*.local
+.idea/
+*.code-workspace
+.DS_Store
+Thumbs.db

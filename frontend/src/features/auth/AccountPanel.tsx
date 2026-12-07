@@ -6,7 +6,12 @@ import type { PerfilCuenta, RegistroCuenta, Zona } from '../../services/cuentas'
 import { useAuth } from '../../auth/useAuth'
 import { Alerta } from '../../components/ui'
 
-type ModoFormulario = 'login' | 'registro'
+export type ModoFormulario = 'login' | 'registro'
+
+interface AccountPanelProps {
+  modo: ModoFormulario
+  onModoChange: (modo: ModoFormulario) => void
+}
 
 interface ValoresRegistro {
   nombre: string
@@ -50,7 +55,7 @@ function etiquetaCuenta(perfil: PerfilCuenta): string {
   return 'Persona'
 }
 
-export function AccountPanel() {
+export function AccountPanel({ modo, onModoChange }: AccountPanelProps) {
   const {
     perfil,
     cargandoPerfil,
@@ -59,7 +64,6 @@ export function AccountPanel() {
     registrarCuenta,
     cerrarSesion,
   } = useAuth()
-  const [modo, setModo] = useState<ModoFormulario>('login')
   const [correo, setCorreo] = useState('')
   const [contrasena, setContrasena] = useState('')
   const [registro, setRegistro] = useState<ValoresRegistro>(registroVacio)
@@ -94,7 +98,7 @@ export function AccountPanel() {
   }
 
   function cambiarModo(nuevoModo: ModoFormulario) {
-    setModo(nuevoModo)
+    onModoChange(nuevoModo)
     setError(null)
   }
 

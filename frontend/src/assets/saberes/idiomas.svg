@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180" viewBox="0 0 320 180" fill="none">
+  <rect width="320" height="180" rx="14" fill="#F3EBDD"/>
+  <rect x="51" y="54" width="118" height="72" rx="18" fill="#355A43"/>
+  <path d="m81 125-14 22 35-21" fill="#355A43"/>
+  <text x="79" y="101" fill="#FFFDF8" font-family="Georgia,serif" font-size="32" font-weight="700">A</text>
+  <rect x="155" y="36" width="113" height="68" rx="18" fill="#D9A15A"/>
+  <path d="m237 102 20 20-3-31" fill="#D9A15A"/>
+  <text x="176" y="81" fill="#263D32" font-family="Georgia,serif" font-size="29" font-weight="700">ñ</text>
+  <path d="M90 140h148" stroke="#A64E37" stroke-width="3" stroke-linecap="round"/>
+</svg>

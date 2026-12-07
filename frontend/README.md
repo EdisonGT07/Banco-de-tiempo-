@@ -21,6 +21,25 @@ se redirigen al backend configurado en `VITE_API_PROXY_TARGET` (por defecto,
 `http://localhost:8080`). El cliente de API usa `/api/v1` como prefijo por defecto;
 se puede cambiar con `VITE_API_BASE_URL`.
 
+## Identidad visual
+
+El logo se sirve desde `public/logo-pasaporte-48.jpg` y `public/logo-pasaporte-96.jpg`
+para adaptar su resolución; `public/favicon-pasaporte.png` se usa como favicon. La
+marca aparece en la landing, el pie de página y la navegación del tablero.
+
+La portada incluye una sección editorial con React Bits Scroll Stack y TiltedCard,
+con ilustraciones en `public/images/editorial/`. Las tarjetas ilustradas reaccionan
+al puntero sin convertirse en controles; los pasos numerados y las áreas tienen un
+realce sutil al pasar el cursor. La portada alterna superficies de su paleta para
+distinguir las secciones, y las ilustraciones conservan su encuadre en móvil. El
+título principal, los títulos de sección, el panel de equivalencia y los botones
+funcionales responden a la inclinación del puntero; el CTA «Crea tu cuenta» abre
+directamente el formulario de registro. Dos esferas 3D y cinco iconos educativos
+minimalistas flotan por separado en una capa fija detrás del contenido, con trayectorias
+aleatorias y ritmos distintos. Se atenúan en móvil, incluyen control para pausar el
+movimiento y respetan movimiento reducido. Los pasos, áreas e historias editoriales ya
+no muestran índices numéricos; sus iconos representativos tienen mayor tamaño.
+
 ## Cuentas
 
 La sección **Mi cuenta** permite registrar una persona, iniciar sesión y consultar

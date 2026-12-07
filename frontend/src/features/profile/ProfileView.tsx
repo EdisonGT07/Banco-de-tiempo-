@@ -333,7 +333,7 @@ export function VistaPerfil({ onVolver }: { onVolver: () => void }) {
             </div>
             <div>
               <p className="eyebrow">Tu recorrido</p>
-              <h3 id="perfil-historial-titulo">Historial de clases</h3>
+              <h3 id="perfil-historial-titulo">Historial de intercambios</h3>
             </div>
           </div>
 
@@ -343,7 +343,7 @@ export function VistaPerfil({ onVolver }: { onVolver: () => void }) {
             <Alerta tipo="error">{errorHistorial}</Alerta>
           ) : historial.length === 0 ? (
             <p className="perfil-historial-vacio" role="status">
-              Aún no tienes clases completadas o con reconocimiento parcial para mostrar.
+              Aún no tienes intercambios completados o con reconocimiento parcial para mostrar.
             </p>
           ) : (
             <ul className="perfil-historial-lista">

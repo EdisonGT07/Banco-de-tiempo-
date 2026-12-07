@@ -1,5 +1,6 @@
 package com.bancotiempo.pasaportesaberes.application.port.in;
 
+import com.bancotiempo.pasaportesaberes.domain.model.AvatarPerfil;
 import com.bancotiempo.pasaportesaberes.domain.model.Oferta;
 
 import java.math.BigDecimal;
@@ -24,6 +25,7 @@ public interface AgoraUseCases {
 
     record TarjetaOferta(
             Long ofertaId,
+            Long habilidadId,
             Long tutorId,
             String nombreTutor,
             String habilidad,
@@ -33,7 +35,9 @@ public interface AgoraUseCases {
             String barrio,
             BigDecimal calificacion,
             String rango,
-            String nivelCredencial
+            String nivelCredencial,
+            AvatarPerfil avatarPerfil,
+            String fotoPerfilUrl
     ) {
     }
 

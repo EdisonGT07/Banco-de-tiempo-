@@ -51,15 +51,20 @@ export function recalcularRangos(): Promise<Rangos> {
 
 export async function descargarCertificado(credencialId: number): Promise<void> {
   const blob = await apiRequestBlob(`/pasaportes/credenciales/${credencialId}/certificado.pdf`)
+  if ((await blob.slice(0, 5).text()) !== '%PDF-') {
+    throw new Error('El servidor no entregó un certificado PDF válido.')
+  }
+
   const url = URL.createObjectURL(blob)
   const enlace = document.createElement('a')
   enlace.href = url
   enlace.download = `certificado-${credencialId}.pdf`
+  enlace.hidden = true
   try {
     document.body.append(enlace)
     enlace.click()
   } finally {
     enlace.remove()
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
   }
 }
