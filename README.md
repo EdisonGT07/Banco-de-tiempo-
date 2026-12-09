@@ -45,6 +45,20 @@ En PowerShell, para configurarlas de forma permanente:
 > `FIRMA_CLAVE` debe mantenerse estable después de emitir credenciales: cambiarla hace
 > que las firmas anteriores no puedan verificarse y bloquea la emisión de sus certificados.
 
+Si al descargar un certificado aparece **"La firma de la credencial no es válida"**, lo
+más probable es que la credencial se haya firmado con otra `FIRMA_CLAVE`. Por ejemplo,
+otro integrante completó la sesión con una clave distinta. Iguala la clave con la del
+equipo y reinicia el backend.
+
+**Precisión de la fecha firmada.** La firma incluye la fecha `actualizada_en` de la
+credencial. PostgreSQL guarda esa fecha con precisión de microsegundos y redondea el
+valor al guardarlo, mientras que la hora de Java puede traer nanosegundos. Por eso
+`PasaporteService` recorta la hora a microsegundos (`ahoraParaFirma()`) antes de firmar
+y de guardar. Antes de esta corrección, cerca de la mitad de las credenciales quedaban
+con una firma que no coincidía al verificarla. Las credenciales firmadas antes del
+arreglo vuelven a quedar válidas cuando se actualizan: una nueva sesión completada o una
+nueva reseña las firma de nuevo.
+
 #### Valores del equipo
 
 Solicita los valores a un miembro del equipo por un canal privado (no los compartas por aquí).
@@ -299,3 +313,186 @@ La migración Flyway V7 agrega los estados `SOLICITADA` y `HORARIO_PROPUESTO`; l
 solo se reservan al confirmar el horario. La migración V8 agrega el almacenamiento del
 enlace real de Google Meet, que solo puede actualizar el tutor de una sesión reservada o
 en curso.
+
+## Entidades aliadas y avales institucionales
+
+Una **entidad aliada** es una institución externa (universidad, colegio, empresa,
+fundación o entidad pública) que respalda oficialmente las credenciales del pasaporte.
+Ese respaldo se llama **aval**: tiene fecha de emisión, fecha de vigencia y estado
+(`VIGENTE` o `REVOCADO`). Mientras el aval está vigente, la credencial sube al nivel
+`AVALADA` y la persona ve "Avalado hasta…" en **Mi pasaporte**.
+
+Por ahora el **administrador** gestiona todo el flujo desde la sección **Entidades
+aliadas y avales** de la vista **Administración**:
+
+1. **Registrar la entidad aliada** con nombre, correo, contraseña inicial (mínimo 8
+   caracteres), tipo y código institucional. El correo y el código deben ser únicos.
+2. **Buscar la credencial** con el código de verificación que aparece en el certificado
+   de la persona.
+3. **Emitir el aval** eligiendo la entidad, la fecha de emisión (no puede ser futura) y la
+   fecha de vigencia (debe llegar al menos hasta hoy).
+4. **Revocar el aval** cuando sea necesario.
+5. **Eliminar la entidad** cuando deja de ser aliada. Se borran también todos los avales
+   que emitió, y esas credenciales dejan de estar avaladas. La pantalla pide
+   confirmación antes de hacerlo.
+
+La base de datos admite un solo aval por entidad y credencial. Si se vuelve a avalar una
+credencial cuyo aval estaba revocado o vencido, se reactiva ese mismo registro con las
+fechas nuevas. Si el aval sigue vigente, la API responde `409 Conflict`.
+
+| Método | Ruta | Propósito |
+|--------|------|-----------|
+| `POST` | `/api/v1/admin/entidades` | Registrar una entidad aliada; body: `nombre`, `correo`, `contrasena`, `tipoEntidad`, `codigoInstitucional` |
+| `GET` | `/api/v1/admin/entidades` | Listar las entidades aliadas |
+| `DELETE` | `/api/v1/admin/entidades/{entidadId}` | Eliminar una entidad aliada y sus avales; responde `avalesEliminados` |
+| `GET` | `/api/v1/admin/credenciales/{codigo}` | Consultar una credencial por su código de verificación, con sus avales |
+| `POST` | `/api/v1/admin/avales` | Emitir o reactivar un aval; body: `entidadId`, `credencialId`, `fecha`, `vigenciaHasta` |
+| `PATCH` | `/api/v1/admin/avales/{avalId}/revocacion` | Revocar un aval vigente |
+
+Todas las rutas requieren una cuenta con rol `ADMIN`. No se necesitó ninguna migración
+nueva: se usan las tablas `entidad_aliada` y `aval` de la migración V1.
+
+En la arquitectura hexagonal, el flujo está en:
+
+- Puerto de entrada: `application/port/in/GestionInstitucionalUseCases`
+- Servicio: `application/service/GestionInstitucionalService`
+- Adaptador REST: `infrastructure/adapter/in/rest/GestionInstitucionalRestController`
+- Puertos de salida ampliados: `RepositorioUsuario` (`listarEntidades`,
+  `existeCodigoInstitucional`, `eliminarEntidad`) y `RepositorioAval` (`buscarPorId`,
+  `eliminarPorEntidad`), implementados en `RepositorioUsuarioJpa` y `RepositorioAvalJpa`
+- Frontend: `frontend/src/services/instituciones.ts` y
+  `frontend/src/features/learning/GestionInstitucional.tsx`
+
+Las entidades aliadas ya pueden iniciar sesión, pero todavía no tienen un panel propio.
+Quedan pendientes ese panel y la solicitud de aval desde la credencial de la persona.
+
+## Actualización automática de ofertas y saldo
+
+El **saldo de horas** que se muestra en **Inicio** ("Tu cuenta de tiempo") se vuelve a
+consultar cada vez que la persona regresa a Inicio, cada 30 segundos y al volver a la
+pestaña del navegador. Así coincide con la vista **Billetera** después de reservar o
+recibir horas, sin recargar la página y sin animación de carga (contador
+`revisionBilletera` en `LearningDashboard.tsx`).
+
+La lista de ofertas de **Inicio** y **Explorar** también se actualiza sin recargar la página:
+
+- **Al publicar una oferta**, la lista se vuelve a consultar de inmediato, así que la
+  oferta nueva ya aparece al volver a Explorar.
+- **Cada 30 segundos**, y al volver a la pestaña del navegador, se consultan de nuevo las
+  ofertas para mostrar las que publiquen otras personas. Esta actualización no muestra la
+  animación de carga, para que la pantalla no parpadee. Si la persona cargó más páginas
+  con **Ver más saberes**, la actualización periódica se pausa para no perder su posición.
+
+Está implementado en `frontend/src/features/learning/LearningDashboard.tsx` (contador
+`revisionOfertas`) y en `VistaPublicarOferta` (`DomainViews.tsx`), que avisa con
+`onPublicada` cuando la publicación termina bien.
+
+## Calificación de sesiones
+
+En **Mis sesiones → Calificar una sesión**, la lista **Sesión completada** muestra solo
+las sesiones que la persona **todavía no ha calificado** en su rol (tutor o aprendiz).
+Al enviar la calificación, la sesión desaparece de la lista y se propone la siguiente
+pendiente. Si no queda ninguna, se muestra "No tienes sesiones pendientes por calificar".
+El servidor sigue rechazando una segunda calificación de la misma sesión y del mismo rol.
+
+| Método | Ruta | Propósito |
+|--------|------|-----------|
+| `GET` | `/api/v1/sesiones/me/calificadas` | IDs de las sesiones que la persona autenticada ya calificó |
+
+En la arquitectura hexagonal: método `listarSesionesCalificadas` en `ReputacionUseCases`
+y `ReputacionService`, puerto de salida `RepositorioResena.listarSesionesCalificadasPor`,
+implementado en `RepositorioResenaJpa` con una consulta sobre `resena`, `sesion` y
+`oferta`. No requiere migración.
+
+## Flujo del administrador
+
+La cuenta administradora no participa en el intercambio de horas: no tiene billetera,
+pasaporte ni historial de clases. Por eso su menú muestra solo **Inicio**, **Explorar**,
+**Administración** y su perfil. Las cuentas de persona y de entidad no cambian.
+
+La vista **Administración** reúne:
+
+- **Panel de impacto:** horas intercambiadas, personas formadas, habilidades nuevas,
+  credenciales emitidas y verificaciones.
+- **Revisión de reportes**: el motivo del reporte se muestra resaltado y cada decisión
+  posible (completar, cancelar y devolver, ajustar horas o descartar) aparece como una
+  tarjeta con una breve explicación.
+- **Desbloqueo de personas**.
+- **Entidades aliadas y avales** (ver la sección anterior).
+- **Ofertas publicadas:** buscar ofertas activas y **retirarlas** del catálogo.
+
+### Retirar ofertas
+
+El administrador puede retirar una oferta de dos maneras: con el botón **Retirar oferta**
+que aparece en cada tarjeta de **Explorar** (solo lo ve el administrador) o desde la
+lista **Ofertas publicadas** de **Administración**. En ambos casos se pide confirmación.
+
+Una oferta no se borra físicamente, porque sus sesiones, transacciones y reseñas dependen
+de ella. Al retirarla queda con `activa = false`: desaparece de **Explorar** y de las
+recomendaciones, y nadie puede solicitarla. Las sesiones que ya estaban solicitadas,
+reservadas o en curso siguen su flujo normal.
+
+| Método | Ruta | Propósito |
+|--------|------|-----------|
+| `PATCH` | `/api/v1/admin/ofertas/{ofertaId}/retiro` | Retirar una oferta del catálogo; responde `ofertaId` y `activa` |
+
+En la arquitectura hexagonal: puerto `ModeracionUseCases`, servicio `ModeracionService`
+(usa el método de dominio `Oferta.desactivar()`) y adaptador `ModeracionRestController`.
+En el frontend: `frontend/src/features/learning/ModeracionOfertas.tsx` y el botón de
+`TarjetaOferta` en `LearningDashboard.tsx`. Los estilos de las secciones de
+administración están en `frontend/src/features/learning/administracion.css`.
+
+### Perfil del administrador
+
+El administrador abre su perfil desde la barra lateral, igual que una persona. Es de
+**solo lectura**: muestra nombre, correo, avatar, tipo de cuenta y nivel de acceso
+(`frontend/src/features/profile/AdminProfileView.tsx`). El nivel de acceso existe en la
+base de datos (valor por defecto `1`), pero hoy no restringe ningún permiso.
+
+### Crear una cuenta administradora
+
+No hay pantalla para crear administradores. Para crear uno sin afectar los datos
+existentes:
+
+1. Registrar una cuenta de persona normal desde la aplicación.
+2. En el **SQL Editor** de Supabase, crear el administrador copiando el hash de la
+   contraseña de esa cuenta (reemplaza los correos):
+
+```sql
+BEGIN;
+WITH nuevo_usuario AS (
+    INSERT INTO usuario (tipo, nombre, correo, contrasena_hash, habeas_data_en)
+    SELECT 'ADMIN', 'Administrador', 'correo-admin@ejemplo.com', contrasena_hash, now()
+    FROM usuario
+    WHERE correo = 'correo-persona@ejemplo.com'
+      AND NOT EXISTS (SELECT 1 FROM usuario WHERE correo = 'correo-admin@ejemplo.com')
+    RETURNING id
+)
+INSERT INTO administrador (usuario_id, tipo, nivel_acceso)
+SELECT id, 'ADMIN', 1 FROM nuevo_usuario;
+COMMIT;
+```
+
+El administrador inicia sesión con la misma contraseña de la cuenta de persona. No se
+recomienda convertir la cuenta de persona en administradora, porque habría que borrar su
+billetera y su bono inicial, y eso descuadra el libro de horas.
+
+### Mejoras recomendadas a futuro
+
+- **Panel propio para las entidades aliadas:** que la entidad vea las solicitudes de aval
+  y emita o revoque sus propios avales.
+- **Solicitud de aval desde la persona:** guardar las solicitudes en una tabla (requiere
+  migración) en lugar de solo enviar un correo.
+- **Retirar una oferta cancelando sus sesiones pendientes** y devolviendo las horas
+  reservadas.
+- **Ver las ofertas retiradas** y poder reactivarlas.
+- **Gestionar personas:** listado, búsqueda y suspensión. Hoy el desbloqueo exige
+  conocer el ID de la persona.
+- **Gestionar el catálogo de habilidades:** renombrar, unificar duplicados y eliminar las
+  que no se usan.
+- **Auditoría:** registrar qué administrador eliminó una entidad o retiró una oferta, y
+  por qué.
+- **Usar el nivel de acceso** para distinguir, por ejemplo, un administrador general de un
+  moderador.
+- **Editar el perfil del administrador** (nombre y foto) y crear administradores desde la
+  aplicación.

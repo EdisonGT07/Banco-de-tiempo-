@@ -11,4 +11,8 @@ public interface RepositorioAval {
     Optional<Aval> buscarPorEntidadYCredencial(Long entidadId, Long credencialId);
 
     Aval guardar(Aval aval);
+
+    Optional<Aval> buscarPorId(Long id);
+
+    int eliminarPorEntidad(Long entidadId);
 }

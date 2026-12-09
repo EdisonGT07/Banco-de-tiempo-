@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
   ArrowRight,
@@ -9,9 +9,11 @@ import {
   Plus,
   ShieldCheck,
   Sparkles,
+  Trash2,
   UserRound,
   WalletCards,
 } from 'lucide-react'
+import { retirarOferta as retirarOfertaAdmin } from '../../services/instituciones'
 import { useAuth } from '../../auth/useAuth'
 import { AvatarUsuario } from '../../components/AvatarUsuario'
 import { ImagenSaber } from '../../components/ImagenSaber'
@@ -38,6 +40,7 @@ import {
 } from './DomainViews'
 import { VistaAdministracion, VistaPasaporte } from './PassportViews'
 import { VistaPerfil } from '../profile/ProfileView'
+import { VistaPerfilAdministrador } from '../profile/AdminProfileView'
 import {
   Alerta,
   EstadoVacio,
@@ -64,6 +67,8 @@ export function LearningDashboard() {
   const [vistaActiva, setVistaActiva] = useState<VistaDominio | 'perfil'>('inicio')
   const [busqueda, setBusqueda] = useState('')
   const [ofertas, setOfertas] = useState<Oferta[]>([])
+  const [revisionOfertas, setRevisionOfertas] = useState(0)
+  const ultimaBusquedaRef = useRef<string | null>(null)
   const [pagina, setPagina] = useState(0)
   const [hayMas, setHayMas] = useState(false)
   const [cargandoOfertas, setCargandoOfertas] = useState(true)
@@ -79,8 +84,11 @@ export function LearningDashboard() {
   const [interesesRegistrando, setInteresesRegistrando] = useState<Set<number>>(new Set())
   const [tutoriasSolicitadas, setTutoriasSolicitadas] = useState<Set<number>>(new Set())
   const [solicitandoTutoria, setSolicitandoTutoria] = useState<number | null>(null)
+  const [retirandoOferta, setRetirandoOferta] = useState<number | null>(null)
   const [billetera, setBilletera] = useState<Billetera | null>(null)
   const [cargandoBilletera, setCargandoBilletera] = useState(true)
+  const [revisionBilletera, setRevisionBilletera] = useState(0)
+  const enInicio = vistaActiva === 'inicio'
   const [errorBilletera, setErrorBilletera] = useState<string | null>(null)
 
   useEffect(() => {
@@ -109,7 +117,23 @@ export function LearningDashboard() {
     return () => {
       vigente = false
     }
-  }, [perfil?.id, perfil?.tipoCuenta])
+    // El saldo se vuelve a consultar al regresar a Inicio y con la
+    // actualización periódica (revisionBilletera), sin animación de carga.
+  }, [perfil?.id, perfil?.tipoCuenta, enInicio, revisionBilletera])
+
+  /* Actualización periódica del saldo mientras la pestaña está visible. */
+  useEffect(() => {
+    if (perfil?.tipoCuenta !== 'PERSONA') return
+    const actualizarSiVisible = () => {
+      if (document.visibilityState === 'visible') setRevisionBilletera((r) => r + 1)
+    }
+    const temporizador = window.setInterval(actualizarSiVisible, 30_000)
+    document.addEventListener('visibilitychange', actualizarSiVisible)
+    return () => {
+      window.clearInterval(temporizador)
+      document.removeEventListener('visibilitychange', actualizarSiVisible)
+    }
+  }, [perfil?.tipoCuenta])
 
   /* Mapa habilidad → categoría (para iconos) */
   useEffect(() => {
@@ -129,33 +153,54 @@ export function LearningDashboard() {
     }
   }, [])
 
-  /* Búsqueda con debounce */
+  /* Búsqueda con debounce. También se repite, sin animación de carga, cuando
+     cambia revisionOfertas (oferta recién publicada o actualización periódica). */
   useEffect(() => {
     let vigente = true
+    const esBusquedaNueva = ultimaBusquedaRef.current !== busqueda
+    ultimaBusquedaRef.current = busqueda
 
     const temporizador = window.setTimeout(() => {
-      setCargandoOfertas(true)
-      setErrorOfertas(null)
+      if (esBusquedaNueva) {
+        setCargandoOfertas(true)
+        setErrorOfertas(null)
+      }
       void buscarOfertas({ texto: busqueda, pagina: 0, tamanoPagina: TAMANO_PAGINA })
         .then((resultados) => {
           if (!vigente) return
           setOfertas(resultados)
           setPagina(0)
           setHayMas(resultados.length === TAMANO_PAGINA)
+          setErrorOfertas(null)
         })
         .catch((error: unknown) => {
-          if (vigente) setErrorOfertas(mostrarError(error))
+          if (vigente && esBusquedaNueva) setErrorOfertas(mostrarError(error))
         })
         .finally(() => {
           if (vigente) setCargandoOfertas(false)
         })
-    }, busqueda ? 250 : 0)
+    }, esBusquedaNueva && busqueda ? 250 : 0)
 
     return () => {
       vigente = false
       window.clearTimeout(temporizador)
     }
-  }, [busqueda])
+  }, [busqueda, revisionOfertas])
+
+  /* Actualización periódica de ofertas mientras la pestaña está visible.
+     Se omite si la persona ya cargó más páginas, para no perder su posición. */
+  useEffect(() => {
+    if (pagina > 0) return
+    const actualizarSiVisible = () => {
+      if (document.visibilityState === 'visible') setRevisionOfertas((r) => r + 1)
+    }
+    const temporizador = window.setInterval(actualizarSiVisible, 30_000)
+    document.addEventListener('visibilitychange', actualizarSiVisible)
+    return () => {
+      window.clearInterval(temporizador)
+      document.removeEventListener('visibilitychange', actualizarSiVisible)
+    }
+  }, [pagina])
 
   /* Sugerencias */
   useEffect(() => {
@@ -277,6 +322,26 @@ export function LearningDashboard() {
     }
   }
 
+  async function retirarOfertaComoAdmin(oferta: Oferta) {
+    const confirmado = window.confirm(
+      `¿Retirar la oferta «${oferta.habilidad}» de ${oferta.nombreTutor}?\n\n`
+        + 'Dejará de aparecer en Explorar y nadie podrá solicitarla. '
+        + 'Las sesiones que ya estaban acordadas seguirán su curso.',
+    )
+    if (!confirmado) return
+    setRetirandoOferta(oferta.ofertaId)
+    try {
+      await retirarOfertaAdmin(oferta.ofertaId)
+      setOfertas((anteriores) =>
+        anteriores.filter((actual) => actual.ofertaId !== oferta.ofertaId))
+      toast('exito', `La oferta «${oferta.habilidad}» fue retirada.`)
+    } catch (error) {
+      toast('error', mostrarError(error))
+    } finally {
+      setRetirandoOferta(null)
+    }
+  }
+
   if (!perfil) return null
 
   const sugerenciasVisibles = sugerencias
@@ -332,27 +397,31 @@ export function LearningDashboard() {
               Para ti
             </NavBoton>
           )}
-          <NavBoton
-            activo={vistaActiva === 'billetera'}
-            onClick={() => setVistaActiva('billetera')}
-            icono={<WalletCards aria-hidden="true" />}
-          >
-            Billetera
-          </NavBoton>
-          <NavBoton
-            activo={vistaActiva === 'sesiones'}
-            onClick={() => setVistaActiva('sesiones')}
-            icono={<CalendarDays aria-hidden="true" />}
-          >
-            Sesiones
-          </NavBoton>
-          <NavBoton
-            activo={vistaActiva === 'pasaporte'}
-            onClick={() => setVistaActiva('pasaporte')}
-            icono={<BadgeCheck aria-hidden="true" />}
-          >
-            Pasaporte
-          </NavBoton>
+          {perfil.tipoCuenta !== 'ADMIN' && (
+            <>
+              <NavBoton
+                activo={vistaActiva === 'billetera'}
+                onClick={() => setVistaActiva('billetera')}
+                icono={<WalletCards aria-hidden="true" />}
+              >
+                Billetera
+              </NavBoton>
+              <NavBoton
+                activo={vistaActiva === 'sesiones'}
+                onClick={() => setVistaActiva('sesiones')}
+                icono={<CalendarDays aria-hidden="true" />}
+              >
+                Sesiones
+              </NavBoton>
+              <NavBoton
+                activo={vistaActiva === 'pasaporte'}
+                onClick={() => setVistaActiva('pasaporte')}
+                icono={<BadgeCheck aria-hidden="true" />}
+              >
+                Pasaporte
+              </NavBoton>
+            </>
+          )}
           {perfil.tipoCuenta === 'PERSONA' && (
             <NavBoton
               activo={vistaActiva === 'publicar'}
@@ -372,7 +441,7 @@ export function LearningDashboard() {
             </NavBoton>
           )}
         </nav>
-        {perfil.tipoCuenta === 'PERSONA' ? (
+        {perfil.tipoCuenta === 'PERSONA' || perfil.tipoCuenta === 'ADMIN' ? (
           <button
             className="sidebar-perfil sidebar-perfil-boton"
             type="button"
@@ -412,7 +481,7 @@ export function LearningDashboard() {
             Pasaporte <span>/</span> {ETIQUETAS_VISTA[vistaActiva]}
           </div>
           <div className="topbar-app-acciones">
-            {perfil.tipoCuenta === 'PERSONA' && (
+            {(perfil.tipoCuenta === 'PERSONA' || perfil.tipoCuenta === 'ADMIN') && (
               <button
                 className="btn btn-fantasma btn-sm perfil-movil"
                 type="button"
@@ -430,12 +499,16 @@ export function LearningDashboard() {
 
         <main className="main-app" id="contenido-principal" tabIndex={-1}>
           {vistaActiva === 'perfil' && (
-            <VistaPerfil onVolver={() => setVistaActiva('inicio')} />
+            perfil.tipoCuenta === 'ADMIN'
+              ? <VistaPerfilAdministrador onVolver={() => setVistaActiva('inicio')} />
+              : <VistaPerfil onVolver={() => setVistaActiva('inicio')} />
           )}
           {vistaActiva === 'billetera' && <VistaBilletera />}
           {vistaActiva === 'sesiones' && <VistaSesiones />}
           {vistaActiva === 'pasaporte' && <VistaPasaporte />}
-          {vistaActiva === 'publicar' && <VistaPublicarOferta />}
+          {vistaActiva === 'publicar' && (
+            <VistaPublicarOferta onPublicada={() => setRevisionOfertas((r) => r + 1)} />
+          )}
           {vistaActiva === 'administracion' && <VistaAdministracion />}
 
           {(vistaActiva === 'inicio' || vistaActiva === 'explorar' || vistaActiva === 'recomendado') && (
@@ -653,6 +726,9 @@ export function LearningDashboard() {
                             registrandoInteres={interesesRegistrando.has(oferta.habilidadId)}
                             onSolicitar={() => void solicitarTutoria(oferta)}
                             onRegistrarInteres={() => void registrarInteres(oferta.habilidadId)}
+                            permiteRetirar={perfil.tipoCuenta === 'ADMIN'}
+                            retirando={retirandoOferta === oferta.ofertaId}
+                            onRetirar={() => void retirarOfertaComoAdmin(oferta)}
                             key={oferta.ofertaId}
                           />
                         ))}
@@ -738,6 +814,9 @@ function TarjetaOferta({
   registrandoInteres,
   onSolicitar,
   onRegistrarInteres,
+  permiteRetirar = false,
+  retirando = false,
+  onRetirar,
 }: {
   oferta: Oferta
   categoria: string
@@ -749,6 +828,9 @@ function TarjetaOferta({
   registrandoInteres: boolean
   onSolicitar: () => void
   onRegistrarInteres: () => void
+  permiteRetirar?: boolean
+  retirando?: boolean
+  onRetirar?: () => void
 }) {
   return (
     <article className="oferta-card">
@@ -813,6 +895,18 @@ function TarjetaOferta({
               : solicitando
                 ? 'Enviando solicitud…'
                 : 'Solicitar tutoría'}
+          </button>
+        )}
+        {permiteRetirar && onRetirar && (
+          <button
+            className="btn btn-peligro btn-sm"
+            type="button"
+            disabled={retirando}
+            aria-label={`Retirar la oferta ${oferta.habilidad}`}
+            onClick={onRetirar}
+          >
+            <Trash2 size={15} aria-hidden="true" />
+            {retirando ? 'Retirando…' : 'Retirar oferta'}
           </button>
         )}
       </div>

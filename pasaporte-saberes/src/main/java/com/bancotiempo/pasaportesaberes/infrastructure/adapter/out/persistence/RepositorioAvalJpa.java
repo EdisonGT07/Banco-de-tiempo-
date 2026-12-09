@@ -65,6 +65,17 @@ public class RepositorioAvalJpa implements RepositorioAval {
         return aDominio(avales.saveAndFlush(entidad));
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<Aval> buscarPorId(Long id) {
+        return avales.findById(id).map(this::aDominio);
+    }
+
+    @Override
+    public int eliminarPorEntidad(Long entidadId) {
+        return avales.deleteAllByEntidadId(entidadId);
+    }
+
     private Aval aDominio(AvalJpaEntity entidad) {
         Usuario usuario = usuarios.buscarPorId(entidad.getEntidadId()).orElseThrow(
                 () -> new IllegalStateException(

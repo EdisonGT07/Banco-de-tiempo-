@@ -18,6 +18,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/api/v1")
 @SecurityRequirement(name = "bearerAuth")
@@ -43,6 +45,11 @@ public class ReputacionRestController {
                         request.comentario()
                 )
         ));
+    }
+
+    @GetMapping("/sesiones/me/calificadas")
+    public List<Long> sesionesCalificadas(@AuthenticationPrincipal Jwt jwt) {
+        return reputacion.listarSesionesCalificadas(IdentidadAutenticada.usuarioId(jwt));
     }
 
     @GetMapping("/personas/{tutorId}/habilidades/{habilidadId}/reputacion")

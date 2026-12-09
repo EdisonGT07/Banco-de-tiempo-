@@ -28,7 +28,7 @@ import {
   publicarOferta,
 } from '../../services/catalogo'
 import type { Habilidad, NuevaOferta } from '../../services/catalogo'
-import { calificarSesion } from '../../services/reputacion'
+import { calificarSesion, consultarSesionesCalificadas } from '../../services/reputacion'
 import { Alerta } from '../../components/ui'
 import { Star } from 'lucide-react'
 import { useAuth } from '../../auth/useAuth'
@@ -61,7 +61,9 @@ async function convertirFechaLocalAISO(fechaLocal: string): Promise<string> {
 /* ============================================================
    PUBLICAR OFERTA
    ============================================================ */
-export function VistaPublicarOferta() {
+export function VistaPublicarOferta(
+  { onPublicada }: { onPublicada?: () => void } = {},
+) {
   const [habilidades, setHabilidades] = useState<Habilidad[]>([])
   const [habilidadId, setHabilidadId] = useState('')
   const [cargandoHabilidades, setCargandoHabilidades] = useState(true)
@@ -123,6 +125,7 @@ export function VistaPublicarOferta() {
       }
       await publicarOferta(datos)
       setExito('Oferta publicada correctamente.')
+      onPublicada?.()
       setDescripcion('')
       setDuracion('1')
       setBarrio('')
@@ -415,6 +418,7 @@ export function VistaSesiones() {
   const [sesionesActivas, setSesionesActivas] = useState<SesionResumen[]>([])
   const [solicitudesTutoria, setSolicitudesTutoria] = useState<SesionResumen[]>([])
   const [historialSesiones, setHistorialSesiones] = useState<HistorialSesion[]>([])
+  const [sesionesCalificadas, setSesionesCalificadas] = useState<Set<number>>(new Set())
   const [historialCargado, setHistorialCargado] = useState(false)
   const [cargandoSesiones, setCargandoSesiones] = useState(true)
   const [cargandoPrioritarias, setCargandoPrioritarias] = useState(true)
@@ -433,8 +437,19 @@ export function VistaSesiones() {
       && Date.parse(sesionSeleccionada.iniciaEn) <= ahora,
   )
   const historialParaCalificar = historialSesiones.filter(
-    (item) => !item.parcial && Date.parse(item.iniciaEn) <= ahora,
+    (item) => !item.parcial
+      && Date.parse(item.iniciaEn) <= ahora
+      && !sesionesCalificadas.has(item.sesionId),
   )
+  // Si la sesión elegida ya no está pendiente (por ejemplo, recién calificada),
+  // se propone la siguiente sesión pendiente.
+  const sesionCalificarEfectiva = historialParaCalificar.some(
+    (item) => String(item.sesionId) === sesionCalificarId,
+  )
+    ? sesionCalificarId
+    : historialParaCalificar[0]
+      ? String(historialParaCalificar[0].sesionId)
+      : ''
 
   const consultarDatosSesiones = useCallback(
     () => Promise.all([
@@ -520,6 +535,19 @@ export function VistaSesiones() {
       })
     return () => { vigente = false }
   }, [consultarDatosSesiones, actualizarSesiones])
+
+  useEffect(() => {
+    let vigente = true
+    void consultarSesionesCalificadas()
+      .then((ids) => {
+        if (vigente) setSesionesCalificadas(new Set(ids))
+      })
+      .catch(() => {
+        // Si falla, la lista se muestra completa y el servidor sigue
+        // rechazando una segunda calificación de la misma sesión.
+      })
+    return () => { vigente = false }
+  }, [])
 
   useEffect(() => {
     const temporizador = window.setInterval(() => setAhora(Date.now()), 1000)
@@ -1231,9 +1259,7 @@ export function VistaSesiones() {
                 </label>
                 <select
                   id="cal-sesion"
-                  value={historialParaCalificar.some(
-                    (item) => String(item.sesionId) === sesionCalificarId,
-                  ) ? sesionCalificarId : ''}
+                  value={sesionCalificarEfectiva}
                   onChange={(event) => setSesionCalificarId(event.target.value)}
                   required
                 >
@@ -1246,7 +1272,7 @@ export function VistaSesiones() {
                   ))}
                 </select>
                 {historialParaCalificar.length === 0 && (
-                  <p>Aún no tienes sesiones completadas para calificar.</p>
+                  <p>No tienes sesiones pendientes por calificar.</p>
                 )}
               </div>
               <div className="campo">
@@ -1280,16 +1306,20 @@ export function VistaSesiones() {
             <button
               className="btn btn-primario"
               type="button"
-              disabled={procesando || !historialParaCalificar.some(
-                (item) => String(item.sesionId) === sesionCalificarId,
-              )}
+              disabled={procesando || !sesionCalificarEfectiva}
               style={{ marginTop: 'var(--esp-4)' }}
               onClick={() => void ejecutarYRecargar(
-                  () => calificarSesion(
-                    Number(sesionCalificarId),
-                    Number(calificacion),
-                    comentario.trim(),
-                  ),
+                  async () => {
+                    const calificada = Number(sesionCalificarEfectiva)
+                    await calificarSesion(
+                      calificada,
+                      Number(calificacion),
+                      comentario.trim(),
+                    )
+                    setSesionesCalificadas((anteriores) =>
+                      new Set(anteriores).add(calificada))
+                    setComentario('')
+                  },
                   'Reseña registrada.',
                 )}
             >

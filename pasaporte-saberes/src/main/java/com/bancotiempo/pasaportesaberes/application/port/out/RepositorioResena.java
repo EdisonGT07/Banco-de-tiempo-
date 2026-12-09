@@ -10,4 +10,6 @@ public interface RepositorioResena {
     List<Resena> listarRecibidasPorTutor(Long tutorId);
 
     Resena guardar(Resena resena);
+
+    List<Long> listarSesionesCalificadasPor(Long personaId);
 }

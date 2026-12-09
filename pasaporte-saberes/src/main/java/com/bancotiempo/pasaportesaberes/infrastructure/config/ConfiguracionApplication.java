@@ -5,7 +5,9 @@ import com.bancotiempo.pasaportesaberes.application.port.in.AgoraUseCases;
 import com.bancotiempo.pasaportesaberes.application.port.in.CatalogoUseCases;
 import com.bancotiempo.pasaportesaberes.application.port.in.CuentasUseCases;
 import com.bancotiempo.pasaportesaberes.application.port.in.HorasUseCases;
+import com.bancotiempo.pasaportesaberes.application.port.in.GestionInstitucionalUseCases;
 import com.bancotiempo.pasaportesaberes.application.port.in.InstitucionesUseCases;
+import com.bancotiempo.pasaportesaberes.application.port.in.ModeracionUseCases;
 import com.bancotiempo.pasaportesaberes.application.port.in.PasaporteUseCases;
 import com.bancotiempo.pasaportesaberes.application.port.in.ReputacionUseCases;
 import com.bancotiempo.pasaportesaberes.application.port.in.SesionesUseCases;
@@ -46,7 +48,9 @@ import com.bancotiempo.pasaportesaberes.application.service.AgoraService;
 import com.bancotiempo.pasaportesaberes.application.service.CatalogoService;
 import com.bancotiempo.pasaportesaberes.application.service.CuentasService;
 import com.bancotiempo.pasaportesaberes.application.service.HorasService;
+import com.bancotiempo.pasaportesaberes.application.service.GestionInstitucionalService;
 import com.bancotiempo.pasaportesaberes.application.service.InstitucionesService;
+import com.bancotiempo.pasaportesaberes.application.service.ModeracionService;
 import com.bancotiempo.pasaportesaberes.application.service.PasaporteService;
 import com.bancotiempo.pasaportesaberes.application.service.ReputacionService;
 import com.bancotiempo.pasaportesaberes.application.service.SesionesService;
@@ -219,6 +223,28 @@ public class ConfiguracionApplication {
     ) {
         return new InstitucionesService(
                 usuarios, credenciales, avales, notificador, unidadDeTrabajo, reloj);
+    }
+
+    @Bean
+    GestionInstitucionalUseCases gestionInstitucionalUseCases(
+            RepositorioUsuario usuarios,
+            RepositorioCredencial credenciales,
+            RepositorioAval avales,
+            HasheadorContrasena contrasenas,
+            UnidadDeTrabajo unidadDeTrabajo,
+            Reloj reloj
+    ) {
+        return new GestionInstitucionalService(
+                usuarios, credenciales, avales, contrasenas, unidadDeTrabajo, reloj);
+    }
+
+    @Bean
+    ModeracionUseCases moderacionUseCases(
+            RepositorioUsuario usuarios,
+            RepositorioOferta ofertas,
+            UnidadDeTrabajo unidadDeTrabajo
+    ) {
+        return new ModeracionService(usuarios, ofertas, unidadDeTrabajo);
     }
 
     @Bean

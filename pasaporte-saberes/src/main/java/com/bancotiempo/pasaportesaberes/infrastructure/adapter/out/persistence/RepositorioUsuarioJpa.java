@@ -11,6 +11,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 @Repository
@@ -124,6 +126,32 @@ public class RepositorioUsuarioJpa implements RepositorioUsuario {
         entidad = administradores.saveAndFlush(entidad);
         administrador.setId(usuario.getId());
         return aDominio(usuario, entidad);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<EntidadAliada> listarEntidades() {
+        return entidades.findAll().stream()
+                .map(entidad -> usuarios.findById(entidad.getUsuarioId())
+                        .map(usuario -> aDominio(usuario, entidad))
+                        .orElse(null))
+                .filter(Objects::nonNull)
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean existeCodigoInstitucional(String codigoInstitucional) {
+        return entidades.existsByCodigoInstitucional(codigoInstitucional);
+    }
+
+    @Override
+    public void eliminarEntidad(Long entidadId) {
+        // Primero la fila de especialización y luego el usuario, por la clave foránea.
+        entidades.deleteById(entidadId);
+        entidades.flush();
+        usuarios.deleteById(entidadId);
+        usuarios.flush();
     }
 
     private UsuarioJpaEntity prepararUsuario(Usuario dominio, String tipoEsperado) {

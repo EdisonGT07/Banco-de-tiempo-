@@ -27,6 +27,11 @@ export function calificarSesion(
   })
 }
 
+/** IDs de las sesiones que la persona autenticada ya calificó. */
+export function consultarSesionesCalificadas(): Promise<number[]> {
+  return apiRequest<number[]>('/sesiones/me/calificadas')
+}
+
 export function consultarReputacion(
   tutorId: number,
   habilidadId: number,

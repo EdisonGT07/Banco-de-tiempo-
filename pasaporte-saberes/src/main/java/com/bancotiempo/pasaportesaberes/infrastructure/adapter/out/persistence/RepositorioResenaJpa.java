@@ -41,6 +41,14 @@ public class RepositorioResenaJpa implements RepositorioResena {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public List<Long> listarSesionesCalificadasPor(Long personaId) {
+        return resenas.findSesionesCalificadasPor(personaId).stream()
+                .map(Number::longValue)
+                .toList();
+    }
+
+    @Override
     public Resena guardar(Resena resena) {
         Objects.requireNonNull(resena, "La reseña es obligatoria");
         ResenaJpaEntity entidad = resena.id() == null

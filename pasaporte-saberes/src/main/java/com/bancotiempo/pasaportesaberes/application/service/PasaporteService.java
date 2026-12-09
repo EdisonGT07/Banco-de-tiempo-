@@ -24,6 +24,7 @@ import com.bancotiempo.pasaportesaberes.domain.model.Sesion;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.OffsetDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -106,7 +107,7 @@ public final class PasaporteService implements PasaporteUseCases {
                     .orElseThrow(() -> noEncontrado("No se encontró la credencial"));
             boolean firmaValida = verificador.verificar(credencial);
             if (firmaValida) {
-                Credencial verificada = credencial.registrarVerificacion(reloj.ahora());
+                Credencial verificada = credencial.registrarVerificacion(ahoraParaFirma());
                 String nuevaFirma = firmar(verificada);
                 credenciales.guardar(new Credencial(
                         verificada.id(),
@@ -196,7 +197,7 @@ public final class PasaporteService implements PasaporteUseCases {
                 : existente.horasEnsenadas();
         BigDecimal horas = horasPrevias.add(horasAcreditadas);
         List<Resena> recibidas = resenas.listarRecibidasPorTutor(tutor.getId());
-        OffsetDateTime ahora = reloj.ahora();
+        OffsetDateTime ahora = ahoraParaFirma();
         String codigo = existente == null
                 ? validarCodigo(codigos.generar())
                 : existente.codigoVerificacion();
@@ -245,7 +246,7 @@ public final class PasaporteService implements PasaporteUseCases {
                             "La sesión no tiene una credencial asociada"));
             BigDecimal rating = credencial.calcularRatingPonderado(
                     resenas.listarRecibidasPorTutor(tutor.getId()));
-            OffsetDateTime ahora = reloj.ahora();
+            OffsetDateTime ahora = ahoraParaFirma();
             String firma = firmador.firmar(
                     tutor.getId(),
                     habilidadId,
@@ -349,6 +350,15 @@ public final class PasaporteService implements PasaporteUseCases {
             }
         }
         return aprendices.size();
+    }
+
+    /**
+     * Hora actual recortada a microsegundos, la precisión con la que PostgreSQL guarda
+     * TIMESTAMPTZ. Si se firmara con nanosegundos, la base redondearía el valor al
+     * guardarlo y la firma dejaría de coincidir al verificarla.
+     */
+    private OffsetDateTime ahoraParaFirma() {
+        return reloj.ahora().truncatedTo(ChronoUnit.MICROS);
     }
 
     private String firmar(Credencial credencial) {

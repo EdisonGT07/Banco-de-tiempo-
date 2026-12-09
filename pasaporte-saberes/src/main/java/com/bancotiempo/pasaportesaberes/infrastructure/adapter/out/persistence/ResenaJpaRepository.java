@@ -18,4 +18,14 @@ public interface ResenaJpaRepository extends JpaRepository<ResenaJpaEntity, Long
             ORDER BY r.creada_en
             """, nativeQuery = true)
     List<ResenaJpaEntity> findAllRecibidasPorTutor(@Param("tutorId") Long tutorId);
+
+    @Query(value = """
+            SELECT r.sesion_id
+            FROM resena r
+            JOIN sesion s ON s.id = r.sesion_id
+            JOIN oferta o ON o.id = s.oferta_id
+            WHERE (r.autor_rol = 'APRENDIZ' AND s.aprendiz_id = :personaId)
+               OR (r.autor_rol = 'TUTOR' AND o.tutor_id = :personaId)
+            """, nativeQuery = true)
+    List<Number> findSesionesCalificadasPor(@Param("personaId") Long personaId);
 }

@@ -17,6 +17,36 @@ import {
 import type { PanelImpacto, ReportePendiente } from '../../services/administracion'
 import type { ResolucionReporte } from '../../services/sesiones'
 import { Alerta, EstadoVacio } from '../../components/ui'
+import { GestionInstitucional } from './GestionInstitucional'
+import { ModeracionOfertas } from './ModeracionOfertas'
+import './administracion.css'
+
+const OPCIONES_DECISION: {
+  valor: ResolucionReporte
+  titulo: string
+  descripcion: string
+}[] = [
+  {
+    valor: 'COMPLETAR',
+    titulo: 'Completar la sesión',
+    descripcion: 'Se liquidan todas las horas al destino de la oferta.',
+  },
+  {
+    valor: 'CANCELAR_LIBERAR',
+    titulo: 'Cancelar y devolver',
+    descripcion: 'Se cancela la sesión y el aprendiz recupera sus horas.',
+  },
+  {
+    valor: 'AJUSTAR_HORAS',
+    titulo: 'Ajustar horas',
+    descripcion: 'Se reconoce solo una parte de las horas reservadas.',
+  },
+  {
+    valor: 'DESCARTAR_REANUDAR',
+    titulo: 'Descartar el reporte',
+    descripcion: 'La sesión continúa como estaba antes del reporte.',
+  },
+]
 
 /* ============================================================
    PASAPORTE
@@ -371,7 +401,7 @@ export function VistaAdministracion() {
               ))}
             </select>
             {reporteSeleccionado && (
-              <p>
+              <p className="reporte-detalle">
                 {reporteSeleccionado.motivo}
                 {reporteSeleccionado.estadoPrevioDisputa === 'EXPIRADA'
                   ? ' Las horas siguen reservadas; el caso debe cerrarse con una decisión administrativa.'
@@ -379,49 +409,29 @@ export function VistaAdministracion() {
               </p>
             )}
           </div>
-          <fieldset>
+          <fieldset className="decision-grupo">
             <legend>Decisión</legend>
-            <label>
-              <input
-                type="radio"
-                name="resolucion"
-                value="COMPLETAR"
-                checked={resolucionEfectiva === 'COMPLETAR'}
-                onChange={() => setResolucion('COMPLETAR')}
-              />
-              Completar y liquidar todas las horas
-            </label>
-            <label>
-              <input
-                type="radio"
-                name="resolucion"
-                value="CANCELAR_LIBERAR"
-                checked={resolucionEfectiva === 'CANCELAR_LIBERAR'}
-                onChange={() => setResolucion('CANCELAR_LIBERAR')}
-              />
-              Cancelar y devolver las horas al aprendiz
-            </label>
-            <label>
-              <input
-                type="radio"
-                name="resolucion"
-                value="AJUSTAR_HORAS"
-                checked={resolucionEfectiva === 'AJUSTAR_HORAS'}
-                onChange={() => setResolucion('AJUSTAR_HORAS')}
-              />
-              Ajustar parcialmente las horas
-            </label>
-            <label>
-              <input
-                type="radio"
-                name="resolucion"
-                value="DESCARTAR_REANUDAR"
-                checked={resolucionEfectiva === 'DESCARTAR_REANUDAR'}
-                onChange={() => setResolucion('DESCARTAR_REANUDAR')}
-                disabled={reporteSeleccionado?.estadoPrevioDisputa === 'EXPIRADA'}
-              />
-              Descartar reporte y reanudar la sesión
-            </label>
+            <div className="decision-opciones">
+              {OPCIONES_DECISION.map((opcion) => (
+                <label className="decision-opcion" key={opcion.valor}>
+                  <input
+                    type="radio"
+                    name="resolucion"
+                    value={opcion.valor}
+                    checked={resolucionEfectiva === opcion.valor}
+                    onChange={() => setResolucion(opcion.valor)}
+                    disabled={
+                      opcion.valor === 'DESCARTAR_REANUDAR'
+                      && reporteSeleccionado?.estadoPrevioDisputa === 'EXPIRADA'
+                    }
+                  />
+                  <span className="decision-opcion-texto">
+                    <strong>{opcion.titulo}</strong>
+                    <small>{opcion.descripcion}</small>
+                  </span>
+                </label>
+              ))}
+            </div>
           </fieldset>
           {resolucionEfectiva === 'AJUSTAR_HORAS' && (
             <div className="campo" style={{ marginTop: 'var(--esp-4)' }}>
@@ -493,6 +503,9 @@ export function VistaAdministracion() {
 
       {exito && <Alerta tipo="exito">{exito}</Alerta>}
       {error && <Alerta tipo="error">{error}</Alerta>}
+
+      <GestionInstitucional />
+      <ModeracionOfertas />
     </section>
   )
 }

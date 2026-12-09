@@ -76,6 +76,15 @@ public final class ReputacionService implements ReputacionUseCases {
     }
 
     @Override
+    public List<Long> listarSesionesCalificadas(Long personaId) {
+        if (personaId == null) {
+            throw error(ErrorAplicacionException.Codigo.VALIDACION,
+                    "La persona es obligatoria");
+        }
+        return resenas.listarSesionesCalificadasPor(personaId);
+    }
+
+    @Override
     public Reputacion obtenerReputacion(Long tutorId, Long habilidadId) {
         if (tutorId == null || habilidadId == null) {
             throw error(ErrorAplicacionException.Codigo.VALIDACION,

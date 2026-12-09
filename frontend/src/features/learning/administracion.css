@@ -1,0 +1,142 @@
+/* ============================================================
+   ADMINISTRACIÓN · estilos de las secciones de gestión
+   ============================================================ */
+
+/* Listas de entidades, avales y ofertas */
+.admin-lista {
+  display: grid;
+  gap: var(--esp-3);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.admin-item {
+  align-items: center;
+  background: var(--superficie);
+  border: 1px solid var(--linea);
+  border-radius: var(--radio-m);
+  display: flex;
+  gap: var(--esp-4);
+  justify-content: space-between;
+  padding: var(--esp-3) var(--esp-4);
+}
+
+.admin-item-info {
+  display: grid;
+  gap: var(--esp-1);
+  min-width: 0;
+}
+
+.admin-item-titulo {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-2);
+}
+
+.admin-item-meta {
+  color: var(--tinta-suave);
+  font-size: var(--fs-meta);
+  overflow-wrap: anywhere;
+}
+
+.admin-item-descripcion {
+  color: var(--tinta-suave);
+  font-size: var(--fs-cuerpo-s);
+  margin: 0;
+}
+
+.admin-item .btn {
+  flex-shrink: 0;
+  gap: var(--esp-2);
+}
+
+/* Revisión de reportes: opciones de decisión */
+.decision-grupo {
+  border: 0;
+  margin: 0 0 var(--esp-4);
+  padding: 0;
+}
+
+.decision-grupo legend {
+  color: var(--tinta);
+  font-weight: 700;
+  margin-bottom: var(--esp-3);
+  padding: 0;
+}
+
+.decision-opciones {
+  display: grid;
+  gap: var(--esp-3);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.decision-opcion {
+  align-items: flex-start;
+  background: var(--superficie);
+  border: 1px solid var(--linea);
+  border-radius: var(--radio-m);
+  cursor: pointer;
+  display: flex;
+  gap: var(--esp-3);
+  padding: var(--esp-3) var(--esp-4);
+  transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease);
+}
+
+.decision-opcion:hover {
+  border-color: var(--linea-fuerte);
+}
+
+.decision-opcion:has(input:checked) {
+  background: var(--bosque-niebla);
+  border-color: var(--bosque);
+}
+
+.decision-opcion:has(input:disabled) {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.decision-opcion input {
+  accent-color: var(--bosque);
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+
+.decision-opcion-texto {
+  display: grid;
+  gap: 2px;
+}
+
+.decision-opcion-texto strong {
+  color: var(--tinta);
+  font-size: var(--fs-cuerpo-s);
+}
+
+.decision-opcion-texto small {
+  color: var(--tinta-suave);
+  font-size: var(--fs-meta);
+  line-height: 1.45;
+}
+
+.reporte-detalle {
+  background: var(--superficie-calida);
+  border-radius: var(--radio-m);
+  color: var(--tinta);
+  font-size: var(--fs-cuerpo-s);
+  line-height: 1.6;
+  margin: var(--esp-2) 0 0;
+  padding: var(--esp-3) var(--esp-4);
+}
+
+@media (max-width: 720px) {
+  .decision-opciones {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-item {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
