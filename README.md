@@ -496,3 +496,78 @@ billetera y su bono inicial, y eso descuadra el libro de horas.
   moderador.
 - **Editar el perfil del administrador** (nombre y foto) y crear administradores desde la
   aplicación.
+
+## Despliegue (Render + Vercel)
+
+El proyecto se despliega en dos partes:
+
+```
+Usuario → Vercel (frontend) → Render (backend) → Supabase (base de datos)
+```
+
+- **Frontend en Vercel**: Vite compila la app a archivos estáticos y Vercel los sirve.
+- **Backend en Render**: Vercel no ejecuta programas que deben estar encendidos todo el
+  tiempo, como Spring Boot. Render construye el backend con el `Dockerfile` de
+  `pasaporte-saberes/`.
+- **Base de datos**: sigue en Supabase. El backend desplegado usa la misma base que el
+  entorno de desarrollo, salvo que se configure otra en `SUPABASE_DB_URL`.
+
+El `Dockerfile` y el `.dockerignore` de `pasaporte-saberes/` solo se usan para el
+despliegue. En desarrollo el proyecto se sigue corriendo con `start.ps1` o `mvnw`.
+
+### 1. Backend en Render
+
+1. Crear una cuenta en https://render.com e iniciar sesión con GitHub.
+2. **New → Web Service** y elegir este repositorio.
+3. Configurar:
+   - **Root Directory**: `pasaporte-saberes`
+   - **Language / Runtime**: `Docker`
+   - **Instance Type**: `Free`
+   - **Health Check Path** (en *Advanced*): `/actuator/health/liveness`
+4. En **Environment Variables** agregar las mismas variables de la sección
+   [Variables de entorno](#variables-de-entorno), con los **valores del equipo**:
+   `SUPABASE_DB_URL`, `SUPABASE_DB_USER`, `SUPABASE_DB_PASSWORD`, `JWT_SECRET_BASE64`,
+   `DOC_PEPPER`, `FIRMA_CLAVE`, los cuatro `PASAPORTE_*` y las opcionales que se usen.
+   `CORS_ORIGINS` se completa en el paso 3.
+5. **Create Web Service**. La primera construcción tarda varios minutos. Termina cuando
+   el registro muestra `Started PasaporteSaberesApplication`.
+6. Copiar la URL del servicio, por ejemplo `https://pasaporte-saberes.onrender.com`, y
+   comprobar `https://<url>/swagger-ui.html`.
+
+El plan gratuito de Render apaga el servicio tras unos 15 minutos sin uso; la siguiente
+petición tarda alrededor de un minuto mientras se enciende. Antes de una demostración
+conviene abrir la URL del backend para despertarlo.
+
+`/actuator/health` (sin `/liveness`) aparece `DOWN` si no hay servidor de correo
+configurado. Por eso el chequeo de salud usa `/actuator/health/liveness`.
+
+### 2. Frontend en Vercel
+
+1. Crear una cuenta en https://vercel.com e iniciar sesión con GitHub.
+2. **Add New → Project** e importar este repositorio.
+3. Configurar:
+   - **Root Directory**: `frontend`
+   - **Framework Preset**: `Vite` (Vercel lo detecta solo)
+   - **Environment Variables**: `VITE_API_BASE_URL` = `https://<url-de-render>/api/v1`
+4. **Deploy** y copiar la URL que entrega Vercel, por ejemplo
+   `https://pasaporte-saberes.vercel.app`.
+
+`VITE_API_BASE_URL` se lee al compilar: si se cambia, hay que volver a desplegar el
+frontend (**Deployments → Redeploy**).
+
+### 3. Conectar ambos (CORS)
+
+En Render, agregar o editar la variable `CORS_ORIGINS` con la URL exacta de Vercel, sin
+`/` al final:
+
+```
+CORS_ORIGINS=https://pasaporte-saberes.vercel.app
+```
+
+Guardar; Render reinicia el backend solo. Después de eso la app de Vercel ya puede
+iniciar sesión y consultar datos.
+
+### Actualizaciones
+
+Render y Vercel vuelven a desplegar automáticamente cada vez que se hace `git push` a
+`main`.
